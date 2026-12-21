@@ -18,14 +18,19 @@ the agent hold on to, and does it give it back".
 
 ```sh
 make build
-make test     # 120s phases, ~8 min
+make test     # 120s steady load, 8 churn cycles, 40s burst, then drain
 make quick    # short run, for validating the harness itself
-make long     # 600s phases, ~19 min
+make long     # 600s steady load, 20 churn cycles, 200s burst, then drain
 make clean
 ```
 
-Variables: `PHASE_DURATION`, `BENCH_RATE`, `BENCH_CONN`, `BURST_RATE`,
-`CHURN_CYCLES`, `SAMPLE_INTERVAL`, `DRAIN_SECONDS`.
+`make test` forwards `PHASE_DURATION`, `BENCH_RATE`, `BENCH_CONN`,
+`BURST_RATE` and `CHURN_CYCLES`. To change sampling or drain time, pass
+the variables directly to the built image:
+
+```sh
+docker run --rm -e SAMPLE_INTERVAL=2 -e DRAIN_SECONDS=180 godiam-dea-soak
+```
 
 ## Phases
 
@@ -74,8 +79,8 @@ phases offer different things:
   pseudonym store pinned at `max_entries`, where every request allocates a
   pseudonym and evicts another. Demanding zero loss there would assert capacity
   the phase is designed to exceed, so the requirement is that the agent sheds
-  *gracefully* — most of the burst still delivered, and nothing lost to anything
-  other than a next hop refusing the message.
+  *gracefully*. The backend must receive at least 60% of the burst. Check
+  the reported total as well: a zero-request burst does not exercise overload.
 
 Routing errors are classified rather than merely counted. Two are expected from
 what the phases deliberately do: a next hop refusing a message under the burst,

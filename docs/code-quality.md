@@ -14,7 +14,9 @@ make unit-test # Tests with race detector
 make test      # Docker build and example configuration smoke test
 ```
 
-Always run `make check` before committing. All checks must pass with zero issues.
+Run `make check` before committing. `make fmt` edits files in place, and
+`make tidy` runs `go mod tidy` before checking for unstaged changes to
+`go.mod` and `go.sum`. Review the diff before committing.
 
 ## Toolchain
 
@@ -39,8 +41,8 @@ Configuration lives in `.golangci.yml` (golangci-lint v2 format). The following 
 | **unused** | Unused constants, variables, functions, types |
 | **ineffassign** | Assignments to variables that are never read |
 | **bodyclose** | HTTP response bodies not closed |
-| **noctx** | HTTP requests without `context.Context` |
-| **copyloopvar** | Loop variable capture bugs |
+| **noctx** | Network calls without `context.Context` |
+| **copyloopvar** | Redundant loop variable copies in modern Go |
 
 ### Error Handling
 
@@ -134,15 +136,15 @@ The linter skips `helm/`, `certs/`, `examples/`, `tests/`, and `diameterbench/` 
 1. Check availability: `golangci-lint help linters`
 2. Add to `.golangci.yml` under `linters.enable`
 3. Run `make lint` to see new issues
-4. Fix issues or add settings under `linters-settings`
+4. Fix issues or add settings under `linters.settings`
 5. Document the linter in this file
 
 ## CI Integration
 
-Run `make check` in CI pipelines. It exits non-zero on any failure:
+The [workflow](../.github/workflows/ci.yml) checks formatting without
+rewriting files, runs vet and lint, and checks downloaded modules with
+`go mod verify`. That does not check whether the module files are tidy.
+CI builds and race-tests on Go 1.23 and 1.24. The run summary reports
+package and overall statement coverage without a percentage gate.
 
-```yaml
-# Example GitHub Actions step
-- name: Code quality
-  run: make check
-```
+See the [test guide](../tests/README.md) for benchmark and Docker jobs.

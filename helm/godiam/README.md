@@ -19,15 +19,28 @@ diameterbench Job (optional) --> godiam-dra:3868
 
 ## Quick Start
 
+Run from the repository root. Make the image available to your nodes first:
+the default is `godiam:0.1.0` (tag from `Chart.yaml`). Set `image.repository`
+and `image.tag` if using a registry. Choose **one** of these installs.
+
+**Transport:** [values.yaml](values.yaml) defaults to SCTP only, but the
+DRA waits for the backend over TCP and the benchmark waits for the DRA over
+TCP. Include TCP on both listeners to avoid a stuck init container. These
+examples use TCP throughout; see [SCTP transport](#sctp-transport) for dual
+listeners.
+
 ```bash
 # Deploy DRA + backend server
-helm install godiam helm/godiam/
+helm install godiam helm/godiam/ \
+  --set 'dra.transport={tcp}' --set 'server.transport={tcp}'
 
 # DRA only (no backend server)
-helm install godiam helm/godiam/ --set server.enabled=false
+helm install godiam helm/godiam/ --set server.enabled=false --set 'dra.transport={tcp}'
 
 # With benchmark job
-helm install godiam helm/godiam/ --set bench.enabled=true
+helm install godiam helm/godiam/ \
+  --set 'dra.transport={tcp}' --set 'server.transport={tcp}' \
+  --set bench.enabled=true --set bench.transport=tcp
 ```
 
 ## Values
@@ -48,7 +61,7 @@ helm install godiam helm/godiam/ --set bench.enabled=true
 | `dra.identity`                 | `dra.test.realm`        | Diameter identity (FQDN)                                 |
 | `dra.realm`                    | `test.realm`            | Diameter realm                                           |
 | `dra.port`                     | `3868`                  | Diameter listen port                                     |
-| `dra.transport`                | `[tcp]`                 | Transport protocols to enable: `tcp`, `sctp`, or both    |
+| `dra.transport`                | `[sctp]`                | Transport protocols to enable: `tcp`, `sctp`, or both    |
 | `dra.peersPolicy.allowUnknown` | `true`                  | Accept connections from unknown peers                    |
 | `dra.routing.relayEnabled`     | `true`                  | Enable message relaying                                  |
 | `dra.routing.defaultRealm`     | `backend.realm`         | Default routing realm                                    |
@@ -75,9 +88,9 @@ helm install godiam helm/godiam/ --set bench.enabled=true
 | `server.identity`                 | `server.backend.realm`  | Diameter identity                                                   |
 | `server.realm`                    | `backend.realm`         | Diameter realm                                                      |
 | `server.port`                     | `3868`                  | Diameter listen port                                                |
-| `server.transport`                | `[tcp]`                 | Transport protocols to enable: `tcp`, `sctp`, or both               |
+| `server.transport`                | `[sctp]`                | Transport protocols to enable: `tcp`, `sctp`, or both               |
 | `server.peersPolicy.allowUnknown` | `true`                  | Accept unknown peers                                                |
-| `server.local.*`                  | *(same as DRA)*         | Local configuration                                                 |
+| `server.local.*`                  | As DRA except `productName: godiam-server` | Local configuration                            |
 | `server.applications`             | `[{id: 4, type: auth}]` | Supported applications                                              |
 | `server.extensions`               | `[]`                    | Additional extensions (app_cc and prom_metrics added automatically) |
 | `server.metrics.enabled`          | `true`                  | Enable Prometheus metrics                                           |
@@ -92,7 +105,7 @@ helm install godiam helm/godiam/ --set bench.enabled=true
 | `bench.connections`      | `10`            | Concurrent Diameter connections    |
 | `bench.duration`         | `10s`           | Test duration                      |
 | `bench.rate`             | `1000`          | Target requests per second         |
-| `bench.transport`        | `tcp`           | Outbound protocol: `tcp` or `sctp` |
+| `bench.transport`        | `sctp`          | Outbound protocol: `tcp` or `sctp` |
 | `bench.connectInterval`  | `10ms`          | Delay between starting each worker |
 | `bench.connectRetries`   | `3`             | Max retry attempts per worker      |
 | `bench.connectTimeout`   | `10s`           | Per-attempt connect timeout        |
@@ -105,6 +118,8 @@ helm install godiam helm/godiam/ --set bench.enabled=true
 
 ```bash
 helm install godiam helm/godiam/ \
+  --set 'dra.transport={tcp}' --set 'server.transport={tcp}' \
+  --set bench.transport=tcp \
   --set bench.enabled=true \
   --set bench.rate=5000 \
   --set bench.connections=20 \
@@ -115,6 +130,7 @@ helm install godiam helm/godiam/ \
 
 ```bash
 helm install godiam helm/godiam/ \
+  --set 'dra.transport={tcp}' --set 'server.transport={tcp}' \
   --set dra.identity=dra.production.example.com \
   --set dra.realm=example.com \
   --set server.identity=server.backend.example.com \
@@ -125,7 +141,7 @@ helm install godiam helm/godiam/ \
 ### DRA only (relay to external servers)
 
 ```bash
-helm install godiam helm/godiam/ --set server.enabled=false
+helm install godiam helm/godiam/ --set server.enabled=false --set 'dra.transport={tcp}'
 ```
 
 In this mode the DRA accepts connections from any peer (`allowUnknown: true`) but has no preconfigured backend. Configure additional peers and routing via custom extensions or by overriding the ConfigMap.
@@ -134,6 +150,7 @@ In this mode the DRA accepts connections from any peer (`allowUnknown: true`) bu
 
 ```bash
 helm install godiam helm/godiam/ \
+  --set 'dra.transport={tcp}' --set 'server.transport={tcp}' \
   --set dra.resources.requests.cpu=500m \
   --set dra.resources.requests.memory=256Mi \
   --set dra.resources.limits.cpu=1 \
@@ -142,7 +159,9 @@ helm install godiam helm/godiam/ \
 
 ## SCTP Transport
 
-godiam supports SCTP as an alternative to TCP for Diameter transport (RFC 6733 mandates SCTP as the primary transport). The `transport` field is a list, so you can enable TCP, SCTP, or both:
+`dra.transport` and `server.transport` are lists. `bench.transport` selects
+one protocol for the benchmark client. With both listeners enabled the
+chart selects SCTP for the DRA's connection to the bundled backend.
 
 ```bash
 # Enable both TCP and SCTP listeners, bench uses SCTP
@@ -152,21 +171,15 @@ helm install godiam helm/godiam/ \
   --set bench.enabled=true \
   --set bench.transport=sctp
 
-# SCTP only (no TCP listener)
-helm install godiam helm/godiam/ \
-  --set 'dra.transport={sctp}' \
-  --set 'server.transport={sctp}' \
-  --set bench.enabled=true \
-  --set bench.transport=sctp
 ```
 
-Or using the Makefile:
+For a local kind cluster, the chart Makefile builds and loads the image and
+enables both listeners with `BENCH_TRANSPORT=sctp`. Set `KIND_CLUSTER` and
+`DOCKER_HOST` to match the cluster and daemon you use.
 
 ```bash
-make stress BENCH_TRANSPORT=sctp
+make -C helm/godiam stress BENCH_TRANSPORT=sctp
 ```
-
-When both protocols are enabled, outbound peer connections prefer SCTP (per RFC 6733). TCP is always used for init container readiness checks.
 
 SCTP requires Linux nodes with the `sctp` kernel module loaded. The container image includes `libsctp1` for SCTP runtime support.
 

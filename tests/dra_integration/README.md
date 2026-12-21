@@ -72,11 +72,13 @@ This test verifies that godiam and freeDiameter can interoperate as Diameter Rou
 - ✅ Realm-based routing between implementations
 - ✅ AVP rewriting (rt_rewrite on godiam side)
 
-### Protocol Compliance
+### What a pass means
 
-- ✅ CER/CEA capability exchange between implementations
-- ✅ DWR/DWA watchdog mechanism
-- ✅ Message encoding/decoding compatibility
+All five [checks](test.sh) must pass: process liveness, client send,
+Destination-Host rewrite, routing and a returned answer. The answer check
+accepts evidence of a reply, including `3001` (command unsupported), not
+just `2001` (success). This demonstrates interoperability on the tested
+path, not full RFC compliance or watchdog recovery.
 
 ## Configuration Files
 
@@ -88,15 +90,18 @@ This test verifies that godiam and freeDiameter can interoperate as Diameter Rou
 | dra2     | godiam         | `conf/dra2.yaml`   | Right side DRA (drops Dest-Host) |
 | peer2    | godiam         | `conf/peer2.yaml`  | Right side peer (client)         |
 
-### IP Address Mapping
+### Connection targets
 
-| Instance | Listen Address | Port  |
-| -------- | -------------- | ----- |
-| dra1     | 127.0.0.10     | 3868  |
-| peer11   | 127.0.0.11     | 13868 |
-| peer12   | 127.0.0.12     | 23868 |
-| dra2     | 127.0.0.20     | 3869  |
-| peer2    | 127.0.0.22     | 3872  |
+All five processes share one container and connect over `127.0.0.1`.
+They use different ports, not separate loopback aliases.
+
+| Instance | TCP port |
+| --- | --- |
+| dra1 | 3868 |
+| peer11 | 13868 |
+| peer12 | 23868 |
+| dra2 | 4868 |
+| peer2 | 3872 |
 
 ## Building and Running
 
@@ -112,12 +117,13 @@ that pin an arm64 host produces an aarch64 binary inside an amd64 image, and the
 container reports `No such file or directory` for a binary that is plainly
 present — the missing file is the ELF interpreter.
 
-On an arm64 host the run therefore relies on emulation. To run it natively
-against an amd64 daemon instead:
+On an arm64 host the run therefore relies on emulation. To run natively,
+select an existing Docker context backed by an amd64 host instead:
 
 ```bash
-DOCKER_HOST=tcp://127.0.0.1:2375 make build
-DOCKER_HOST=tcp://127.0.0.1:2375 make test
+docker context ls
+# Replace amd64 with your context name. Run from the repository root.
+DOCKER_CONTEXT=amd64 make -C tests/dra_integration build test
 ```
 
 Both paths are verified; the native one is faster and exercises the real
@@ -216,9 +222,11 @@ tail -f /tmp/peer2.log
 
 ### Common Issues
 
-1. **Connections not establishing**: Check firewall settings and ensure localhost aliases work
+1. **Connections not establishing**: Check each process log for startup failures and verify the ports above.
 2. **Messages not routing**: Verify rt_rewrite is loaded on dra2 and dropping Destination-Host
-3. **Test timeouts**: Increase `WAIT_FOR_CONNECTIONS` and `TIMEOUT` environment variables
+3. **Slow startup**: After building, run
+   `docker run --rm -e WAIT_FOR_CONNECTIONS=20 godiam-freediam-integration`
+   to increase the initial wait. `make test` does not forward this variable.
 
 ## Differences from Pure Tests
 

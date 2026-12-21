@@ -54,15 +54,30 @@ transit and is refused unless the partner has `allow_transit: true`.
 host inside a served realm. Internal hosts are exactly what topology hiding
 masks.
 
-Everything above lives in `pkg/core/edge.Registry`, a read-mostly index rebuilt
-on configuration reload. The extensions only read it, so the router itself stays
-generic.
+Each server builds its own [edge registry](../pkg/core/edge/registry.go)
+from the node configuration. The server updates dynamic partner bindings
+when peers connect and disconnect. Restart the daemon to apply changes to
+zones or partners; reconfiguring an extension does not reload the registry.
 
 ## Quick start
 
 ```yaml
 identity: "dea.edge.example.com"
 realm: "edge.example.com"
+
+routing:
+  relay_enabled: true
+  realm_routes:
+    core.example.com: ["hss.core.example.com"]
+
+peers:
+  - identity: "hss.core.example.com"
+    realm: "core.example.com"
+    zone: core
+    addresses: ["10.0.0.10"]
+    port: 3868
+    connect_on_start: true
+    persistent: true
 
 zones:
   - name: core
@@ -114,8 +129,10 @@ extensions:
   - name: dea_route
 ```
 
-A runnable version lives in [`examples/configs/dea.yaml`](../examples/configs/dea.yaml),
-and a full test bed with a hostile partner in [`tests/dea_integration/`](../tests/dea_integration/).
+Replace the example listener addresses, upstream peer and certificate paths
+with values for your network. See the [full configuration](../examples/configs/dea.yaml).
+For a local test without those prerequisites, run
+`make -C tests/dea_integration build test` from the repository root.
 
 ## Configuration reference
 
@@ -259,8 +276,9 @@ rate_limit:
 
 ## Extensions
 
-The edge model is inert on its own; enabling the extensions turns it into
-behaviour. They slot into the existing handler priority scale, lowest first.
+The server uses zones and partners for listeners and peer admission even
+without the `dea_*` extensions. Enable these extensions for message-level
+policy. Handlers run in ascending priority order within each hook.
 
 | Extension | Hook | Priority | Role |
 | --- | --- | --- | --- |
@@ -377,22 +395,20 @@ message the direction checks ran on, to confirm the control is active.
 
 ## Observability
 
-Admin API:
+With `admin_api` enabled (default address `127.0.0.1:9001`), the following
+request returns zone and partner roles, realms, peers, allowed applications
+and commands, and policy status without key material:
 
 ```
-GET /api/v1/edge
+curl http://127.0.0.1:9001/api/v1/edge
 ```
-
-returns the zones and partners as the agent sees them — roles, realms, peers,
-allowed applications and commands, which policies are active — and never any key
-material.
 
 Prometheus (`prom_metrics`):
 
 | Metric | Labels | Meaning |
 | --- | --- | --- |
-| `diameter_edge_zones` | – | Number of configured zones |
-| `diameter_edge_partners` | – | Number of configured partners |
+| `diameter_edge_zones` | `role` | Number of configured zones by role |
+| `diameter_edge_partners` | `zone` | Number of configured partners by zone |
 | `diameter_edge_partner_peers_up` | `partner`, `zone` | Connected peers per partner |
 | `diameter_peer_*` | now also `zone`, `partner` | Existing peer metrics, edge aware |
 
@@ -433,12 +449,9 @@ carrying the partner, rule or scope, peer, Origin-Host, application and command.
    supersedes it; running both double-rewrites Origin-Host.
 7. **Watch for peers stuck in Suspect.** A watchdog timeout moves a peer to
    `Suspect`, which removes it from routing (`IsOpen()` is false) while the TCP
-   connection stays up, so the agent answers `UNABLE_TO_DELIVER` locally with no
-   error logged anywhere. Until the fix described below, a peer that entered
-   Suspect never rearmed its watchdog and so stayed there permanently. Alert on
-   `diameter_peer_up` rather than on connection counts, and treat
-   `no routes available after exclusions` as a peer-health signal, not a
-   routing-config one.
+   connection can stay up. Alert on `diameter_peer_up` rather than connection
+   counts alone. For `no routes available after exclusions`, check peer health,
+   send failures and backpressure before changing the routing table.
 
 ### The Suspect watchdog defect
 
