@@ -47,6 +47,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
         shell: bash
 
+      - name: Go benchmarks
+        if: matrix.go-version == '1.24'
+        run: go test -run '^$' -bench . -benchmem ./pkg/...
+
   integration:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
