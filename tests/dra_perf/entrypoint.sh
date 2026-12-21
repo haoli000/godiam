@@ -71,6 +71,7 @@ else
 fi
 
 /usr/local/bin/diameterbench \
+    --strict \
     --host 127.0.0.1 \
     --port "$BENCH_PORT" \
     --id "$BENCH_ID" \

@@ -65,6 +65,7 @@ run_bench() {
     local label=$1 port=$2 identity=$3
     shift 3
     /usr/local/bin/diameterbench \
+        --strict \
         --host 127.0.0.1 \
         --port "$port" \
         --id "$identity" \
