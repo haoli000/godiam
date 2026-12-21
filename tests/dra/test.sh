@@ -30,10 +30,9 @@ log ""
 log "${BLUE}[1/5] Verifying all processes are alive...${NC}"
 PROCESSES_OK=true
 
-for pid_var in PID_DRA1 PID_PEER11 PID_PEER12 PID_DRA2 PID_PEER2; do
-    pid="${!pid_var}"
+for pid in "$PID_DRA1" "$PID_PEER11" "$PID_PEER12" "$PID_DRA2" "$PID_PEER2"; do
     if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
-        log "${RED}✗ Process $pid_var (PID=$pid) is not running${NC}"
+        log "${RED}✗ Process PID=$pid is not running${NC}"
         PROCESSES_OK=false
     fi
 done

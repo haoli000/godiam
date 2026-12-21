@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,8 +35,29 @@ jobs:
       - name: Build
         run: go build ./...
 
-      - name: Test
-        run: go test -race -count=1 ./...
+      - name: Race tests and package coverage
+        run: |
+          go test -race -count=1 -coverprofile=coverage.out ./... | tee test.log
+          {
+            echo '### Statement coverage'
+            echo '```'
+            grep 'coverage:' test.log
+            go tool cover -func=coverage.out | tail -1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+  integration:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [dra, dea_integration]
+    steps:
+      - uses: actions/checkout@v7
+      - run: make -C tests/${{ matrix.suite }} build test
 
   lint:
     runs-on: ubuntu-latest

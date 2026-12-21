@@ -5,12 +5,13 @@ Guidelines and tooling for maintaining code quality in godiam.
 ## Quick Reference
 
 ```bash
-make check    # Run all checks: fmt → tidy → vet → lint → test
+make check    # Run all checks: fmt → tidy → vet → lint → unit-test
 make fmt      # Format code (gofmt -s)
 make tidy     # Verify go.mod/go.sum are tidy
 make vet      # Static analysis (go vet)
 make lint     # Linter suite (golangci-lint)
-make test     # Tests with race detector
+make unit-test # Tests with race detector
+make test      # Docker build and example configuration smoke test
 ```
 
 Always run `make check` before committing. All checks must pass with zero issues.

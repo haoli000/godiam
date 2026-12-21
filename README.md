@@ -30,6 +30,9 @@ go get github.com/haoli000/godiam
 
 ### Using the Library
 
+See the [executable example](pkg/proto/message/example_test.go) or run
+`go test ./pkg/proto/message -run ExampleNewRequest -v`.
+
 ```go
 package main
 
@@ -37,20 +40,14 @@ import (
     "fmt"
     "log"
 
-    "github.com/haoli000/godiam/pkg/proto/dictionary"
     "github.com/haoli000/godiam/pkg/proto/message"
     "github.com/haoli000/godiam/pkg/proto/types"
 )
 
 func main() {
-    // Initialize dictionary
-    dict := dictionary.New()
-    dict.LoadBaseProtocol()
-    dict.LoadCreditControl()
-
     // Create a CCR message
-    msg := message.NewRequest(types.CmdCodeCreditControl, types.AppIdCreditControl)
-    msg.AddAVP(message.NewUTF8StringAVP(types.AVPCodeSessionId, types.AVPFlagMandatory, "session123"))
+    msg := message.NewRequest(types.CmdCodeCreditControl, types.AppIDCreditControl)
+    msg.AddAVP(message.NewUTF8StringAVP(types.AVPCodeSessionID, types.AVPFlagMandatory, "session123"))
     msg.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, "client.example.com"))
     msg.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, "example.com"))
 
