@@ -2,7 +2,8 @@
 
 This document describes how freeDiameter configures DRA mode and how the
 equivalent works in godiam. It serves as a design reference for the routing
-subsystem.
+subsystem. For the path from peer connection to local dispatch or relay,
+see [Request and answer paths](architecture.md#request-and-answer-paths).
 
 ## Overview
 

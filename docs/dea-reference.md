@@ -6,6 +6,9 @@ is a DRA plus a trust boundary — it decides which peers may talk to the networ
 what they are allowed to send, how fast they may send it, and how much of the
 internal topology they are allowed to see.
 
+See [Architecture](architecture.md) for the shared peer and routing layers
+and [Operations](operations.md) for extension management and partner metrics.
+
 This document describes the edge model, the four `dea_*` extensions that
 implement it, and how to operate them. See [dra-reference.md](dra-reference.md)
 for the underlying routing agent behaviour.
