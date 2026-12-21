@@ -67,5 +67,5 @@ func (e *appSIP) Stop() error {
 }
 
 func init() {
-	extension.Register(&appSIP{})
+	extension.Register(func() extension.Extension { return &appSIP{} })
 }

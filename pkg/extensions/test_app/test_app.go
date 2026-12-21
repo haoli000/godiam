@@ -193,7 +193,7 @@ func (e *appTest) Stop() error {
 }
 
 func init() {
-	extension.Register(&appTest{})
+	extension.Register(func() extension.Extension { return &appTest{} })
 }
 
 func infof(format string, args ...interface{}) {

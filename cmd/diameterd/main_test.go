@@ -14,6 +14,40 @@ import (
 	"github.com/haoli000/godiam/pkg/proto/types"
 )
 
+func TestFailedStartupDoesNotStopAnotherServersExtensions(t *testing.T) {
+	cfg := &config.Config{
+		Identity: "first.example.com", Realm: "example.com",
+		Extensions: []config.ExtensionConfig{{Name: "dea_screening"}},
+		Zones: []config.ZoneConfig{{
+			Name: "core", Role: config.ZoneRoleInternal,
+			Listen: config.ListenConfig{EnableTCP: true, Addresses: []string{"127.0.0.1"}},
+		}},
+	}
+	first, err := startServer(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Stop()
+	addr, err := net.ResolveTCPAddr("tcp", first.ListenerAddresses()[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := &config.Config{
+		Identity: "second.example.com", Realm: cfg.Realm,
+		Extensions: []config.ExtensionConfig{{Name: "dea_screening"}},
+		Zones:      []config.ZoneConfig{cfg.Zones[0]},
+	}
+	second.Zones[0].Listen.Port = addr.Port
+	if other, err := startServer(second); err == nil {
+		other.Stop()
+		t.Fatal("second server unexpectedly acquired the first server's port")
+	}
+	status, _, err := first.GetExtensionManager().CheckHealth("dea_screening")
+	if err != nil || status != "ok" {
+		t.Fatalf("first server screening after rollback: %s, %v", status, err)
+	}
+}
+
 func TestGeneratedConfigHandshake(t *testing.T) {
 	cfg, err := config.Parse([]byte(generateExampleConfig()))
 	if err != nil {

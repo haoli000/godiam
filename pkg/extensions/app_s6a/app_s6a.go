@@ -153,5 +153,5 @@ func (e *appS6a) Stop() error {
 }
 
 func init() {
-	extension.Register(&appS6a{})
+	extension.Register(func() extension.Extension { return &appS6a{} })
 }

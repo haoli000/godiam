@@ -642,5 +642,5 @@ func (e *deaScreening) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&deaScreening{})
+	extension.Register(func() extension.Extension { return &deaScreening{} })
 }

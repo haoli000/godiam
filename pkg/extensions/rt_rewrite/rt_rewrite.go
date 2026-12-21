@@ -410,5 +410,5 @@ func (e *rtRewrite) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&rtRewrite{})
+	extension.Register(func() extension.Extension { return &rtRewrite{} })
 }

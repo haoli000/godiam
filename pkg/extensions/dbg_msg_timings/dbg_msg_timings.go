@@ -165,5 +165,5 @@ func (e *dbgMsgTimings) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&dbgMsgTimings{})
+	extension.Register(func() extension.Extension { return &dbgMsgTimings{} })
 }

@@ -30,9 +30,12 @@ func TestStartupRollsBackEarlierZonesAndExtensions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = occupied.Close() }()
-	mock := &mockExtension{}
-	extension.Register(mock)
-	defer extension.Unregister(mock.Name())
+	var mock *mockExtension
+	extension.Register(func() extension.Extension {
+		mock = &mockExtension{}
+		return mock
+	})
+	defer extension.Unregister("mock_ext")
 	first := config.ListenConfig{EnableTCP: true, Addresses: []string{"127.0.0.1"}, Port: freePort(t)}
 	second := first
 	second.Port = occupied.Addr().(*net.TCPAddr).Port
@@ -61,8 +64,11 @@ func (m *mockExtension) Init(_ extension.InitContext, _ map[string]interface{}) 
 }
 
 func TestServerExtensionInitialization(t *testing.T) {
-	mock := &mockExtension{}
-	extension.Register(mock)
+	var mock *mockExtension
+	extension.Register(func() extension.Extension {
+		mock = &mockExtension{}
+		return mock
+	})
 	defer extension.Unregister("mock_ext")
 
 	cfg := &config.Config{

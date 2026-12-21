@@ -279,5 +279,5 @@ func (e *appRadGW) Stop() error {
 }
 
 func init() {
-	extension.Register(&appRadGW{})
+	extension.Register(func() extension.Extension { return &appRadGW{} })
 }

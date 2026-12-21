@@ -119,5 +119,5 @@ func (e *appRedirect) Stop() error {
 }
 
 func init() {
-	extension.Register(&appRedirect{})
+	extension.Register(func() extension.Extension { return &appRedirect{} })
 }

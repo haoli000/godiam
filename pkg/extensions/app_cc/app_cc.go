@@ -88,5 +88,5 @@ func (e *appCC) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&appCC{})
+	extension.Register(func() extension.Extension { return &appCC{} })
 }

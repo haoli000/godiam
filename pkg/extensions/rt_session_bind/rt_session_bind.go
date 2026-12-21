@@ -234,5 +234,5 @@ func (e *rtSessionBind) handlePostRoute(msg *message.Message, selectedPeer types
 }
 
 func init() {
-	extension.Register(&rtSessionBind{})
+	extension.Register(func() extension.Extension { return &rtSessionBind{} })
 }

@@ -82,6 +82,21 @@ go build -o diameterd ./cmd/diameterd
 ./diameterd --config diameter.yaml
 ```
 
+### Custom extensions
+
+Register a factory, not a shared instance. Each server owns its extensions, so
+stopping one server cannot stop another server's handlers.
+
+```go
+func init() {
+    extension.Register(func() extension.Extension { return &myExtension{} })
+}
+```
+
+Allocate resources in `Init`, not in the factory. For local identity, use
+`p.LocalConfig()` in peer handlers or `ctx.GetConfig()` during initialization.
+`peer.SetLocalConfig` now only supplies a default for standalone peers.
+
 ### Configuration
 
 godiam uses YAML configuration instead of the original flex/bison-based format:

@@ -121,5 +121,5 @@ func (e *rtIgnoreDH) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&rtIgnoreDH{})
+	extension.Register(func() extension.Extension { return &rtIgnoreDH{} })
 }

@@ -76,5 +76,5 @@ func (e *appDiamEAP) Stop() error {
 }
 
 func init() {
-	extension.Register(&appDiamEAP{})
+	extension.Register(func() extension.Extension { return &appDiamEAP{} })
 }

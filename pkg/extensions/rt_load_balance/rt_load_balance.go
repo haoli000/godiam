@@ -107,5 +107,5 @@ func (e *rtLoadBalance) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&rtLoadBalance{})
+	extension.Register(func() extension.Extension { return &rtLoadBalance{} })
 }

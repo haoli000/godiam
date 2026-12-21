@@ -290,5 +290,5 @@ func (e *rtRedirect) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&rtRedirect{})
+	extension.Register(func() extension.Extension { return &rtRedirect{} })
 }

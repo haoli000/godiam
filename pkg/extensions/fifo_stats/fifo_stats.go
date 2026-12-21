@@ -256,5 +256,5 @@ func (e *fifoStats) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&fifoStats{})
+	extension.Register(func() extension.Extension { return &fifoStats{} })
 }

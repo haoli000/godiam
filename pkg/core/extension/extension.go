@@ -149,13 +149,12 @@ func (me *ManagedExtension) Capabilities() []string {
 	return caps
 }
 
-var (
-	registry = make(map[string]Extension)
-)
+var registry = make(map[string]func() Extension)
 
-// Register registers an extension with the global registry.
-func Register(ext Extension) {
-	registry[ext.Name()] = ext
+// Register installs a factory during package initialization. The factory must
+// return a fresh instance each time; acquire resources in Init, not here.
+func Register(factory func() Extension) {
+	registry[factory().Name()] = factory
 }
 
 // Unregister removes an extension from the global registry.
@@ -163,17 +162,20 @@ func Unregister(name string) {
 	delete(registry, name)
 }
 
-// Get returns the extension with the given name.
+// Get creates a new, uninitialized extension with the given name.
 func Get(name string) (Extension, bool) {
-	ext, ok := registry[name]
-	return ext, ok
+	factory, ok := registry[name]
+	if !ok {
+		return nil, false
+	}
+	return factory(), true
 }
 
-// GetAll returns a copy of the full extension registry.
+// GetAll creates a separate set of extensions for one manager.
 func GetAll() map[string]Extension {
 	result := make(map[string]Extension, len(registry))
-	for name, ext := range registry {
-		result[name] = ext
+	for name, factory := range registry {
+		result[name] = factory()
 	}
 	return result
 }

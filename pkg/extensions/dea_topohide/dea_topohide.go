@@ -602,7 +602,7 @@ func (e *deaTopoHide) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&deaTopoHide{})
+	extension.Register(func() extension.Extension { return &deaTopoHide{} })
 }
 
 // relayOriginer reports which peer a relayed request came from, given the peer

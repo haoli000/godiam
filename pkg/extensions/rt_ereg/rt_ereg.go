@@ -183,5 +183,5 @@ func (e *rtEreg) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&rtEreg{})
+	extension.Register(func() extension.Extension { return &rtEreg{} })
 }

@@ -489,5 +489,5 @@ func (e *deaRateLimit) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&deaRateLimit{})
+	extension.Register(func() extension.Extension { return &deaRateLimit{} })
 }

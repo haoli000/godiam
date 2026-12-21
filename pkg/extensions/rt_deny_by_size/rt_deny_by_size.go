@@ -98,5 +98,5 @@ func (e *rtDenyBySize) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&rtDenyBySize{})
+	extension.Register(func() extension.Extension { return &rtDenyBySize{} })
 }

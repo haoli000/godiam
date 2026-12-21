@@ -83,5 +83,5 @@ func (e *rtRandomize) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&rtRandomize{})
+	extension.Register(func() extension.Extension { return &rtRandomize{} })
 }

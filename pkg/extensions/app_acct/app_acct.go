@@ -81,5 +81,5 @@ func (e *appAcct) Stop() error {
 }
 
 func init() {
-	extension.Register(&appAcct{})
+	extension.Register(func() extension.Extension { return &appAcct{} })
 }

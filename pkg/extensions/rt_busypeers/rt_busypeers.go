@@ -205,5 +205,5 @@ func (e *rtBusypeers) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&rtBusypeers{})
+	extension.Register(func() extension.Extension { return &rtBusypeers{} })
 }
