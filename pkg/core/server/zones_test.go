@@ -462,9 +462,8 @@ partners:
 `, port, certPath, keyPath))
 
 	s := New(cfg, dictionary.New())
-	zone := zoneByName(t, cfg, "roaming")
-	if err := s.startZoneListeners(zone); err != nil {
-		t.Fatalf("startZoneListeners: %v", err)
+	if err := s.startListeners(); err != nil {
+		t.Fatalf("startListeners: %v", err)
 	}
 	t.Cleanup(func() {
 		s.mu.Lock()
@@ -498,8 +497,8 @@ listen:
 	if !zone.IsImplicit() {
 		t.Fatal("a config without zones should produce an implicit zone")
 	}
-	if err := s.startZoneListeners(zone); err != nil {
-		t.Fatalf("startZoneListeners: %v", err)
+	if err := s.startListeners(); err != nil {
+		t.Fatalf("startListeners: %v", err)
 	}
 	t.Cleanup(func() {
 		s.mu.Lock()

@@ -25,12 +25,14 @@ make build
 make test                  # 10 connections, 10s, 1000 req/s
 make quick                 # 5 connections, 5s, 500 req/s
 make stress                # 50 connections, 30s, 10000 req/s
-make clean
-
 BENCH_RATE=5000 BENCH_CONNECTIONS=20 make test
+make clean
 ```
 
-Variables: `BENCH_CONNECTIONS`, `BENCH_DURATION`, `BENCH_RATE`, `BENCH_WARMUP`.
+`BENCH_RATE` is the aggregate target across all `BENCH_CONNECTIONS`.
+Each arm warms up for `BENCH_WARMUP` (default `3s`) before its measured
+`BENCH_DURATION`. Compare latency at similar achieved rates across repeated
+runs; one difference can include scheduling noise.
 
 ## What the edge agent actually does to the traffic
 
@@ -49,6 +51,11 @@ match, which is the path a real interconnect uses and the one that binds a peer
 to its partner at connection time.
 
 ## Validity checks
+
+Both measured runs use [`diameterbench --strict`](../dra_perf/README.md#output-metrics).
+Each must connect all workers and receive a successful CCA for every sent
+request. Compare sent and received counts **within each arm**; the two
+arms need not send exactly the same number of requests.
 
 Throughput means nothing if the agent did not do the work — an agent that
 rejects every request posts excellent numbers. Each run therefore asserts that

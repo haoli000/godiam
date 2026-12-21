@@ -90,7 +90,7 @@ func (e *promMetrics) Stop() error {
 }
 
 func init() {
-	extension.Register(&promMetrics{})
+	extension.Register(func() extension.Extension { return &promMetrics{} })
 }
 
 // diameterCollector implements prometheus.Collector for dynamic Diameter metrics.

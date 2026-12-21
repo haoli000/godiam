@@ -50,7 +50,7 @@ func handleGx(p *peer.Peer, msg *message.Message) error {
 	}
 
 	// Add Origin-Host and Origin-Realm
-	localCfg := peer.GetLocalConfig()
+	localCfg := p.LocalConfig()
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, localCfg.DiameterIdentity))
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, localCfg.Realm))
 
@@ -85,5 +85,5 @@ func (e *appGx) Stop() error {
 }
 
 func init() {
-	extension.Register(&appGx{})
+	extension.Register(func() extension.Extension { return &appGx{} })
 }

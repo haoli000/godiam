@@ -33,6 +33,7 @@ var (
 	connections = flag.Int("conn", 10, "Number of concurrent connections")
 	duration    = flag.Duration("duration", 10*time.Second, "Test duration")
 	rate        = flag.Int("rate", 1000, "Target requests per second (total)")
+	strict      = flag.Bool("strict", false, "Fail if any worker, send or credit-control answer fails or an answer is missing")
 	useTLS      = flag.Bool("tls", false, "Use TLS for connections")
 	network     = flag.String("network", "tcp", "Transport protocol: tcp or sctp")
 
@@ -44,6 +45,7 @@ var (
 type metrics struct {
 	requests  uint64
 	answers   uint64
+	failures  atomic.Uint64
 	latencies []time.Duration
 	mu        sync.Mutex
 }
@@ -123,6 +125,9 @@ waitLoop:
 	wg.Wait()
 
 	reportResults(m)
+	if *strict && (int(connected) != *connections || m.requests == 0 || m.requests != m.answers || m.failures.Load() != 0) {
+		log.Fatal("benchmark did not complete all exchanges successfully")
+	}
 }
 
 // connectWithRetry attempts to establish a Diameter peer connection with retry logic.
@@ -228,6 +233,7 @@ func runWorker(id int, dict *dictionary.Dictionary, m *metrics, start <-chan str
 	// Response tracker
 	pending := make(map[types.HopByHopID]time.Time)
 	var pendMu sync.Mutex
+	var drained chan struct{}
 
 	p.SetOnMessage(func(_ *peer.Peer, msg *message.Message) {
 		if !msg.IsRequest() {
@@ -240,6 +246,12 @@ func runWorker(id int, dict *dictionary.Dictionary, m *metrics, start <-chan str
 				m.latencies = append(m.latencies, latency)
 				m.mu.Unlock()
 				atomic.AddUint64(&m.answers, 1)
+				if code, present := msg.GetResultCode(); !present || code != types.ResultSuccess || msg.CommandCode != types.CmdCodeCreditControl {
+					m.failures.Add(1)
+				}
+				if drained != nil && len(pending) == 0 {
+					close(drained)
+				}
 			}
 			pendMu.Unlock()
 		}
@@ -253,6 +265,20 @@ func runWorker(id int, dict *dictionary.Dictionary, m *metrics, start <-chan str
 	for {
 		select {
 		case <-stop:
+			// Stop offering traffic at the deadline, but let the final batch
+			// complete before closing the peer. Outages must not hang the run.
+			pendMu.Lock()
+			if len(pending) == 0 {
+				pendMu.Unlock()
+				return
+			}
+			drained = make(chan struct{})
+			pendMu.Unlock()
+			select {
+			case <-drained:
+			case <-time.After(2 * time.Second):
+				log.Printf("Worker %d timed out draining answers", id)
+			}
 			return
 		case <-ticker.C:
 			msg := message.NewRequest(types.CmdCodeCreditControl, types.AppIDCreditControl)
@@ -273,6 +299,7 @@ func runWorker(id int, dict *dictionary.Dictionary, m *metrics, start <-chan str
 			pendMu.Unlock()
 
 			if err := p.Send(msg); err != nil {
+				m.failures.Add(1)
 				log.Printf("Worker %d send failed: %v", id, err)
 				return
 			}
@@ -285,6 +312,7 @@ func reportResults(m *metrics) {
 	fmt.Println("\n--- Benchmark Results ---")
 	fmt.Printf("Total Requests Sent: %d\n", m.requests)
 	fmt.Printf("Total Answers Recv: %d\n", m.answers)
+	fmt.Printf("Send or answer failures: %d\n", m.failures.Load())
 
 	if len(m.latencies) == 0 {
 		fmt.Println("No latencies recorded")

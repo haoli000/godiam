@@ -45,7 +45,7 @@ func handleEAP(p *peer.Peer, msg *message.Message) error {
 	}
 
 	// Add Origin-Host and Origin-Realm
-	localCfg := peer.GetLocalConfig()
+	localCfg := p.LocalConfig()
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, localCfg.DiameterIdentity))
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, localCfg.Realm))
 
@@ -76,5 +76,5 @@ func (e *appDiamEAP) Stop() error {
 }
 
 func init() {
-	extension.Register(&appDiamEAP{})
+	extension.Register(func() extension.Extension { return &appDiamEAP{} })
 }

@@ -46,7 +46,7 @@ func handleAccounting(p *peer.Peer, msg *message.Message) error {
 	}
 
 	// Add Origin-Host and Origin-Realm from local config
-	localCfg := peer.GetLocalConfig()
+	localCfg := p.LocalConfig()
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, localCfg.DiameterIdentity))
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, localCfg.Realm))
 
@@ -81,5 +81,5 @@ func (e *appAcct) Stop() error {
 }
 
 func init() {
-	extension.Register(&appAcct{})
+	extension.Register(func() extension.Extension { return &appAcct{} })
 }

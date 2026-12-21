@@ -129,5 +129,5 @@ func (e *rtHideOH) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&rtHideOH{})
+	extension.Register(func() extension.Extension { return &rtHideOH{} })
 }

@@ -24,7 +24,7 @@ type radgwInitContext struct{ router *routing.Router }
 
 func (c radgwInitContext) GetDictionary() *dictionary.Dictionary   { return nil }
 func (c radgwInitContext) GetRouter() *routing.Router              { return c.router }
-func (c radgwInitContext) GetConfig() *config.Config               { return &config.Config{} }
+func (c radgwInitContext) GetConfig() *config.Config               { return &config.Config{Realm: "example.com"} }
 func (c radgwInitContext) GetPeers() []*peer.Peer                  { return nil }
 func (c radgwInitContext) GetStartTime() time.Time                 { return time.Now() }
 func (c radgwInitContext) GetExtensionManager() *extension.Manager { return nil }
@@ -41,7 +41,6 @@ func TestNameAndStopWithoutStart(t *testing.T) {
 }
 
 func TestInitDefaultsAndRegistersNASREQHandler(t *testing.T) {
-	peer.SetLocalConfig(peer.LocalConfig{Realm: "example.com"})
 	router := routing.NewRouter()
 	ext := &appRadGW{}
 	if err := ext.Init(radgwInitContext{router: router}, map[string]interface{}{"radius_port": float64(0)}); err != nil {

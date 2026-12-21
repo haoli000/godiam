@@ -15,8 +15,8 @@ get started.
    ```bash
    go mod download
    ```
-4. (Optional) Install [golangci-lint](https://golangci-lint.run/welcome/install/)
-   for local linting.
+4. Install [golangci-lint](https://golangci-lint.run/welcome/install/) v2 for
+   `make check`. See [CI](.github/workflows/ci.yml) for the pinned version.
 
 ## Making Changes
 
@@ -49,12 +49,16 @@ get started.
 ## Testing
 
 ```bash
-# Unit tests with race detector
-go test -race ./...
+# Go tests with the race detector
+make unit-test
 
-# Integration tests (require Docker)
-cd tests/dra && make build && make test
+# One integration suite (requires Docker)
+make -C tests/dra build test
 ```
+
+Run these from the repository root. `make test` at the root is a Docker
+smoke test, not the Go test suite. See the [test guide](tests/README.md)
+and [code quality guide](docs/code-quality.md).
 
 ## Reporting Bugs
 

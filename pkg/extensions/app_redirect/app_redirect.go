@@ -62,7 +62,7 @@ func (e *appRedirect) Init(ctx extension.InitContext, config map[string]interfac
 }
 
 func (e *appRedirect) handleRouting(p *peer.Peer, msg *message.Message, candidates []routing.Route) ([]routing.Route, error) {
-	if !msg.IsRequest() || e.redirectHost == "" {
+	if p == nil || !msg.IsRequest() || e.redirectHost == "" {
 		return candidates, nil
 	}
 
@@ -78,7 +78,7 @@ func (e *appRedirect) handleRouting(p *peer.Peer, msg *message.Message, candidat
 	// For this implementation, if it's configured and we match AppID (or all), we redirect.
 
 	destHost, _ := msg.GetDestinationHost()
-	localCfg := peer.GetLocalConfig()
+	localCfg := p.LocalConfig()
 
 	// If it's explicitly for us, maybe we shouldn't redirect?
 	// But as a Redirect Agent, we might still want to redirect.
@@ -119,5 +119,5 @@ func (e *appRedirect) Stop() error {
 }
 
 func init() {
-	extension.Register(&appRedirect{})
+	extension.Register(func() extension.Extension { return &appRedirect{} })
 }

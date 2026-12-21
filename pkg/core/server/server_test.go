@@ -202,7 +202,7 @@ func TestRelayAppIDAdvertised(t *testing.T) {
 	}
 	defer srv.Stop()
 
-	lc := peer.GetLocalConfig()
+	lc := srv.local
 	found := false
 	for _, id := range lc.AuthAppIDs {
 		if id == types.AppIDRelay {
@@ -240,7 +240,7 @@ func TestRelayAppIDNotAdvertisedWhenDisabled(t *testing.T) {
 	}
 	defer srv.Stop()
 
-	lc := peer.GetLocalConfig()
+	lc := srv.local
 	for _, id := range lc.AuthAppIDs {
 		if id == types.AppIDRelay {
 			t.Errorf("Relay Application-ID should not be advertised when relay is disabled")
@@ -275,7 +275,7 @@ func TestRelayAppIDDeduplication(t *testing.T) {
 	}
 	defer srv.Stop()
 
-	lc := peer.GetLocalConfig()
+	lc := srv.local
 	count := 0
 	for _, id := range lc.AuthAppIDs {
 		if id == types.AppIDRelay {

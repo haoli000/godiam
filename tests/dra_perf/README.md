@@ -46,10 +46,18 @@ make stress
 
 ## Output Metrics
 
+This suite passes `--strict` to `diameterbench`. A missing worker, failed
+send, empty run, missing answer or unsuccessful CCA fails the benchmark.
+At the deadline each worker stops sending and waits up to two seconds for
+outstanding replies. Throughput uses the configured traffic duration,
+excluding connection setup and drain time.
+
 The test reports:
 
 - **Total Requests Sent**: Number of CCRs sent
-- **Total Answers Recv**: Number of CCAs received
+- **Total Answers Recv**: Answers matched to outstanding requests
+- **Send or answer failures**: Failed sends and matched answers with a wrong
+  command or a missing or non-success Result-Code
 - **Throughput**: Achieved requests per second
 - **Latency**: Avg, Min, Max, P50, P95, P99
 
@@ -59,6 +67,7 @@ Example output:
 --- Benchmark Results ---
 Total Requests Sent: 10000
 Total Answers Recv: 10000
+Send or answer failures: 0
 Throughput: 1000.00 req/sec
 Avg Latency: 2.5ms
 Min Latency: 1.2ms
@@ -68,7 +77,8 @@ P95 Latency: 4.8ms
 P99 Latency: 8.1ms
 ```
 
-After the benchmark, Prometheus metrics are printed for both the DRA and backend server:
+After the benchmark, Prometheus metrics are printed for both the DRA and backend server.
+This abbreviated snapshot illustrates a separate, shorter run:
 
 ```
 --- DRA (dra.test.realm) ---
@@ -126,4 +136,4 @@ If throughput is lower than expected:
 
 1. Check if all answers are received (Total Requests == Total Answers)
 2. Increase test duration for more stable measurements
-3. Run `docker logs` to check for errors
+3. Save the `make test` output. `docker run --rm` removes the container on exit.

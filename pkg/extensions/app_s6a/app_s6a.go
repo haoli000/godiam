@@ -60,7 +60,7 @@ func handleULR(p *peer.Peer, msg *message.Message) error {
 	}
 
 	// Origin
-	localCfg := peer.GetLocalConfig()
+	localCfg := p.LocalConfig()
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, localCfg.DiameterIdentity))
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, localCfg.Realm))
 
@@ -99,7 +99,7 @@ func handleAIR(p *peer.Peer, msg *message.Message) error {
 	}
 
 	// Origin
-	localCfg := peer.GetLocalConfig()
+	localCfg := p.LocalConfig()
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, localCfg.DiameterIdentity))
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, localCfg.Realm))
 
@@ -130,11 +130,11 @@ func handleAIR(p *peer.Peer, msg *message.Message) error {
 // Every Diameter answer must carry Origin-Host and Origin-Realm (RFC 6733
 // 6.2), and a strict peer rejects one that does not. NewAnswer deliberately
 // leaves them to the handler, so the bare answers below have to stamp them.
-func addAnswerIdentity(ans, req *message.Message) {
+func addAnswerIdentity(p *peer.Peer, ans, req *message.Message) {
 	if sessionID, ok := req.GetSessionID(); ok {
 		ans.AddAVP(message.NewUTF8StringAVP(types.AVPCodeSessionID, types.AVPFlagMandatory, sessionID))
 	}
-	localCfg := peer.GetLocalConfig()
+	localCfg := p.LocalConfig()
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, localCfg.DiameterIdentity))
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, localCfg.Realm))
 }
@@ -143,7 +143,7 @@ func handlePurge(p *peer.Peer, msg *message.Message) error {
 	log.Printf("Purge-UE received from %s", p.DiameterID())
 	ans := message.NewAnswer(msg)
 	ans.SetResultCode(types.ResultSuccess)
-	addAnswerIdentity(ans, msg)
+	addAnswerIdentity(p, ans, msg)
 	return p.Send(ans)
 }
 
@@ -153,5 +153,5 @@ func (e *appS6a) Stop() error {
 }
 
 func init() {
-	extension.Register(&appS6a{})
+	extension.Register(func() extension.Extension { return &appS6a{} })
 }

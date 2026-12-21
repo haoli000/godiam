@@ -1,339 +1,94 @@
-# godiam Tests
+# Testing godiam
 
-Comprehensive test suite for godiam Diameter implementation.
+Run these commands from the **repository root**. The suite-specific guides
+use their own directories unless they show an explicit `cd`.
 
-## Test Types
+## Choose a check
 
-### Unit Tests
-
-Standard Go unit tests throughout the codebase:
-
-```bash
-go test ./...
+```sh
+make unit-test                                      # Go tests with the race detector
+go test -race -count=1 -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out | tail -1           # Statement coverage
+go test -run '^$' -bench . -benchmem ./pkg/...      # Go microbenchmarks
+make -C tests/dra build test                        # One Docker suite
 ```
 
-### Integration Tests
+`make check` also formats files, runs `go mod tidy`, vets and lints the code.
+At the repository root, `make test` only builds the Docker image and generates
+an example configuration. Inside a suite, `make test` runs the previously
+built image. **Rebuild after changing code or fixtures.**
 
-#### 1. DRA Test (godiam only)
+## Docker suites
 
-Location: `dra/`
+Use a Linux container runtime. On macOS, `docker info` should show a running
+server before you start. The freeDiameter image requires linux/amd64 or
+emulation. The endurance suite adds `NET_ADMIN` inside its container to
+simulate a network partition.
 
-Tests godiam as a Diameter Routing Agent with:
+| Suite | What to check |
+| --- | --- |
+| [dra](dra/README.md) | A request crosses two godiam relays and the answer returns to the client. |
+| [dra_integration](dra_integration/README.md) | godiam and freeDiameter route through a mixed relay chain. |
+| [dea_integration](dea_integration/README.md) | Screening, rate limiting, topology hiding, admin state and metrics for three partners. |
+| [dbg_msg_timings](dbg_msg_timings/README.md) | Request/answer timings and queue statistics. |
+| [rt_deny_by_size](rt_deny_by_size/README.md) | Oversized messages are rejected. |
+| [rt_ereg](rt_ereg/README.md) | A regular expression changes peer preference. |
+| [rt_hide_oh](rt_hide_oh/README.md) | The gateway rewrites Origin-Host. |
+| [rt_ignore_dh](rt_ignore_dh/README.md) | Destination-Host is ignored for routing. |
+| [rt_load_balance](rt_load_balance/README.md) | Both backends receive traffic. |
+| [rt_redirect](rt_redirect/README.md) | Normal message flow with redirect handling enabled. |
+| [rt_session_bind](rt_session_bind/README.md) | Requests with the same Session-Id stay on one backend. |
+| [dra_perf](dra_perf/README.md) | Throughput and latency through a relay. |
+| [dea_perf](dea_perf/README.md) | Compare a plain relay and an edge agent against the same backend. |
+| [endurance](endurance/README.md) | Failover, recovery, network partition, overload and resource use. |
+| [dea_soak](dea_soak/README.md) | Sustained traffic, connection churn, burst delivery and idle resource recovery. |
 
-- Two interconnected DRA instances
-- Multiple peers on each side
-- AVP rewriting (rt_rewrite extension)
-- Cross-realm routing
+Run all default profiles sequentially, stopping at the first failure:
 
-**Quick Start:**
-
-```bash
-cd dra
-make build && make test
+```sh
+(
+  set -e
+  for suite in tests/*/Makefile; do
+    make -C "$(dirname "$suite")" build test
+  done
+)
 ```
 
-See [dra/README.md](dra/README.md) for details.
-
-#### 2. DRA Integration Test (godiam + freeDiameter)
-
-Location: `dra_integration/`
-
-Tests interoperability between godiam and freeDiameter:
-
-- **Left side**: freeDiameter (dra1, peer11, peer12)
-- **Right side**: godiam (dra2, peer2)
-- Cross-implementation message routing
-- Protocol compliance verification
-
-**Quick Start:**
-
-```bash
-cd dra_integration
-make build && make test
-```
-
-See [dra_integration/README.md](dra_integration/README.md) for details.
-
-#### 2b. DRA Performance Test
-
-Location: `dra_perf/`
-
-Measures throughput and latency of godiam DRA message routing.
-
-#### 3. rt_hide_oh Test
-
-Location: `rt_hide_oh/`
-
-Tests the rt_hide_oh extension (Origin-Host hiding).
-
-#### 4. rt_ignore_dh Test
-
-Location: `rt_ignore_dh/`
-
-Tests the rt_ignore_dh extension (Destination-Host ignoring).
-
-#### 5. rt_session_bind Test
-
-Location: `rt_session_bind/`
-
-Tests the rt_session_bind extension (session-affinity routing). Validates that multiple requests with the same Session-Id are routed to the same backend peer.
-
-#### 6. rt_load_balance Test
-
-Location: `rt_load_balance/`
-
-Tests the rt_load_balance extension (least-loaded peer selection). Sends 10 requests through a gateway with two backends and verifies load is distributed across both.
-
-#### 7. rt_deny_by_size Test
-
-Location: `rt_deny_by_size/`
-
-Tests the rt_deny_by_size extension (message size enforcement). Configures a 100-byte limit and verifies that standard Diameter messages are rejected for exceeding it.
-
-#### 8. rt_ereg Test
-
-Location: `rt_ereg/`
-
-Tests the rt_ereg extension (regex-based routing). Configures a regex rule to boost a specific peer and verifies that matching messages are routed to the boosted peer.
-
-#### 9. dbg_msg_timings Test
-
-Location: `dbg_msg_timings/`
-
-Tests the dbg_msg_timings extension (request-to-answer latency tracking) and fifo_stats extension (per-peer queue statistics). Verifies timing entries are logged.
-
-#### 10. rt_redirect Test
-
-Location: `rt_redirect/`
-
-Tests the rt_redirect extension (redirect indication caching per RFC 6733 §6.12). Verifies extension initialization and normal message flow with the extension active.
-
-#### 11. Diameter Edge Agent Test
-
-Location: `dea_integration/`
-
-Tests godiam as a Diameter Edge Agent facing roaming partners:
-
-- A DEA with an internal zone (`core`) and an external zone (`roaming`)
-- An internal application node plus three partners: well behaved, hostile and flooding
-- Asserts partner relaying, topology hiding (pseudonym Origin-Host, no internal
-  identity or realm leaked), FS.19 ingress screening (5003), partner rate
-  limiting (3004), the `/api/v1/edge` admin endpoint and the edge metrics
-
-**Quick Start:**
-
-```bash
-cd dea_integration
-make build && make test
-```
-
-#### 12. Diameter Edge Agent Performance Test
-
-Location: `dea_perf/`
-
-Measures the cost of the edge controls by benchmarking the same backend twice:
-once through a plain relay agent and once through an edge agent running
-screening, rate limiting, stateful topology hiding and edge routing. Clients
-connect on the external zone as a roaming partner and are admitted by realm
-match. Each run asserts that nothing was rejected, throttled or left unhidden,
-so a throughput figure cannot come from work the agent skipped.
-
-**Quick Start:**
-
-```bash
-cd dea_perf
-make build && make test
-```
-
-#### 13. Diameter Edge Agent Soak Test
-
-Location: `dea_soak/`
-
-Runs an edge agent through a long run — idle baseline, sustained load,
-connect/disconnect churn, a burst, then a long idle drain — sampling CPU, RSS,
-heap and goroutines throughout, and judges it on resource behaviour rather than
-throughput. The phases separate classes of resource bug: growth under load that
-is bounded by a cache cap is expected work, growth while idle is not, and
-goroutines and heap must come back down once traffic stops. The drain outlasts
-both the pseudonym TTL and Go's forced GC period so that reclamation is
-actually observable.
-
-This test found the watchdog defect described in `docs/dea-reference.md`: a peer
-that lost a DWA stayed in Suspect forever, silently leaving routing.
-
-**Quick Start:**
-
-```bash
-cd dea_soak
-make build && make test       # Default: 120s phases
-make quick                    # Short run, for validating the harness
-make long                     # Extended: 600s phases
-```
-
-#### 14. Endurance Test
-
-Location: `endurance/`
-
-Production scenario simulation testing DRA resilience under sustained load. Runs 7 phases: baseline steady state, server failure & failover, server recovery & rebalancing, network partition (iptables packet drop), network recovery, overload burst (3000 req/s spike), and final metrics validation. Uses rt_load_balance, rt_busypeers, fifo_stats, dbg_msg_timings, rt_deny_by_size, and prom_metrics extensions.
-
-**Quick Start:**
-
-```bash
-cd endurance
-make build && make test       # Default: 20s phases, 500 req/s
-make quick                     # Quick: 10s phases, 200 req/s
-make stress                    # Stress: 60s phases, 2000 req/s
-```
-
-See [endurance/README.md](endurance/README.md) for details.
-
-## Test Matrix
-
-| Test             | Implementation        | Purpose                           |
-| ---------------- | --------------------- | --------------------------------- |
-| DRA              | godiam only           | Validate godiam DRA functionality |
-| DRA Integration  | godiam + freeDiameter | Validate interoperability         |
-| DRA Performance  | godiam only           | Measure routing throughput        |
-| rt_hide_oh       | godiam only           | Test Origin-Host hiding           |
-| rt_ignore_dh     | godiam only           | Test Destination-Host ignoring    |
-| rt_session_bind  | godiam only           | Test session-affinity routing     |
-| rt_load_balance  | godiam only           | Test load distribution            |
-| rt_deny_by_size  | godiam only           | Test message size enforcement     |
-| rt_ereg          | godiam only           | Test regex-based routing          |
-| dbg_msg_timings  | godiam only           | Test timing & queue tracking      |
-| rt_redirect      | godiam only           | Test redirect caching             |
-| Endurance        | godiam only           | DRA resilience & failure recovery |
-| DEA Integration  | godiam only           | Edge screening, hiding & limiting |
-| DEA Performance  | godiam only           | Cost of edge controls vs a relay  |
-| DEA Soak         | godiam only           | Long-run CPU, RSS & goroutines    |
-
-## Running All Integration Tests
-
-From the godiam root directory:
-
-```bash
-# Run DRA test (godiam only)
-cd tests/dra && make test && cd ../..
-
-# Run integration test (godiam + freeDiameter)
-cd tests/dra_integration && make test && cd ../..
-
-# Run rt_hide_oh test
-cd tests/rt_hide_oh && make test && cd ../..
-
-# Run rt_ignore_dh test
-cd tests/rt_ignore_dh && make test && cd ../..
-
-# Run rt_session_bind test
-cd tests/rt_session_bind && make test && cd ../..
-
-# Run rt_load_balance test
-cd tests/rt_load_balance && make test && cd ../..
-
-# Run rt_deny_by_size test
-cd tests/rt_deny_by_size && make test && cd ../..
-
-# Run rt_ereg test
-cd tests/rt_ereg && make test && cd ../..
-
-# Run dbg_msg_timings test
-cd tests/dbg_msg_timings && make test && cd ../..
-
-# Run rt_redirect test
-cd tests/rt_redirect && make test && cd ../..
-
-# Run Diameter Edge Agent test
-cd tests/dea_integration && make build && make test && cd ../..
-
-# Run Diameter Edge Agent performance test
-cd tests/dea_perf && make build && make test && cd ../..
-
-# Run Diameter Edge Agent soak test (CPU/memory/goroutine monitoring)
-cd tests/dea_soak && make build && make test && cd ../..
-
-# Run endurance test (requires --cap-add NET_ADMIN for iptables phases)
-cd tests/endurance && make build && make test && cd ../..
-```
-
-## Test Requirements
-
-### For godiam-only tests
-
-- Docker
-- Make
-
-### For integration tests (godiam + freeDiameter)
-
-- Docker
-- Make
-- Access to `haoli1/freediameter:latest` image (or build freeDiameter locally)
-
-## Debugging Tests
-
-### View logs in running container
-
-```bash
-docker ps  # Get container ID
-docker exec -it <container_id> bash
-ls /tmp/*.log
-tail -f /tmp/dra1.log
-```
-
-### Run in manual mode (keeps container running)
-
-```bash
-cd <test_directory>
-make manual
-```
-
-## CI/CD Integration
-
-These tests can be integrated into CI/CD pipelines:
-
-```yaml
-# Example GitHub Actions
-test:
-  runs-on: ubuntu-latest
-  steps:
-    - uses: actions/checkout@v2
-    - name: Run DRA test
-      run: cd tests/dra && make build && make test
-    - name: Run integration test
-      run: cd tests/dra_integration && make build && make test
-```
-
-## Contributing
-
-When adding new tests:
-
-1. Create a new directory under `tests/`
-2. Include Dockerfile, Makefile, README.md
-3. Follow existing test structure
-4. Document configuration and expected results
-5. Add entry to this README
-
-## Troubleshooting
-
-### Connection timeouts
-
-Increase wait times:
-
-```bash
-WAIT_FOR_CONNECTIONS=20 make test
-```
-
-### Container build failures
-
-Ensure you're running from correct directory:
-
-```bash
-cd /path/to/godiam
-docker build -f tests/<test_name>/Dockerfile -t <image_name> .
-```
-
-### Log analysis
-
-All test logs are in `/tmp/*.log` within containers:
-
-- `dra1.log`, `dra2.log` - DRA instances
-- `peer*.log` - Peer instances
+[CI](../.github/workflows/ci.yml) runs these suites independently on pull
+requests to `main`, manual runs and Mondays at 04:17 UTC. Pushes to `main`
+run the Go and lint jobs only. The Go jobs publish per-package coverage in
+the run summary. The Go 1.24 job also runs the microbenchmarks.
+
+## Interpret load results
+
+| Default profile | Offered load | Pass criteria |
+| --- | --- | --- |
+| DRA performance | 1,000 req/s for 10 s, 10 connections | Every worker connects and every sent request gets a successful CCA. |
+| DEA performance | Same load per arm, after warmup | Same client checks, plus backend delivery and edge-control checks. |
+| Endurance | 500 req/s, 20 s phases; 3,000 req/s burst | All executed checks pass. Confirm the partition and recovery phases ran. |
+| DEA soak | 1,000 req/s for 120 s, 8 churn cycles, 5,000 req/s burst | Full steady/churn delivery, at least 60% burst delivery and resource recovery. |
+
+The performance suites use `diameterbench --strict`. The rate is a target,
+not a guarantee: compare **answers to requests actually sent**, not to rate
+times duration. Workers stop sending at the deadline and wait up to two
+seconds for outstanding answers. The fault-injection and soak suites use
+phase-specific checks instead; a Diameter error answer is not proof that the
+backend processed a request.
+
+For a shorter run, use `make -C tests/dea_soak build quick`. The performance
+and endurance suites also offer `quick` and `stress`; the soak suite offers
+`long`. These are alternatives to the default CI profiles.
+
+## Investigate a failure
+
+1. Check the commit and job name on the PR. A later successful run does not
+   explain a previous failure. Save the failed phase and counters.
+2. Rebuild and rerun that suite. For example, `make -C tests/dra build manual`
+   leaves the nodes running for inspection. Use `docker ps` and
+   `docker exec -it CONTAINER_ID bash` in another terminal to inspect `/tmp/*.log`.
+3. For missing answers, compare the client totals with relay request, answer
+   and error counters and backend dispatch totals. Check `diameter_peer_up`
+   during traffic, not just after the benchmark disconnects.
+
+When adding a suite, include `build` and `test` targets, return a nonzero
+exit status on a partial pass, and update the CI matrix and table above.

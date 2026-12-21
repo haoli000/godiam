@@ -31,6 +31,7 @@ server1 (3870)  server2 (3871)
 | 5 | Network recovery | 20s | Remove DROP → server2 resumes |
 | 6 | Overload burst | 15s | Spike to 3000 req/s → no crashes |
 | 7 | Metrics validation | — | Prometheus consistency, no loops |
+| 8 | Resource recovery | After 5s idle | Heap and goroutine counts for the DRA and both servers |
 
 ## Usage
 
@@ -60,14 +61,19 @@ make shell
 ## Extensions Under Test
 
 - **rt_load_balance** — Distributes traffic across server1/server2 by least-loaded peer
-- **rt_busypeers** — Avoids routing to peers with >50 pending requests
+- **rt_busypeers** — Handles `DIAMETER_TOO_BUSY` answers for tracked requests
 - **fifo_stats** — Tracks per-peer queue depth and processing stats
-- **dbg_msg_timings** — Records per-message latency histograms
+- **dbg_msg_timings** — Tracks request/answer latency and logs timings
 - **prom_metrics** — Exposes Prometheus metrics on all nodes
 - **rt_deny_by_size** — Enforces 64KB message size limit
 - **app_cc** — Credit-Control handler on backend servers
 
 ## Validation Checks
+
+With the partition phases enabled, expect **32/32** checks. A partial pass
+returns a nonzero exit status. The steady baseline requires zero routing
+errors. During an injected outage, the suite checks continued service and
+recovery, not a successful answer to every request.
 
 - Process survival across all phases
 - Throughput within acceptable bounds
@@ -78,3 +84,4 @@ make shell
 - Recovery after partition heals
 - No routing loops or crashes under overload
 - Prometheus metric consistency
+- Heap and goroutine limits after traffic stops

@@ -28,13 +28,14 @@ type pendingRequest struct {
 }
 
 type appRadGW struct {
-	radiusPort      int
-	sharedSecret    string
-	destRealm       string
-	router          *routing.Router
-	conn            *net.UDPConn
-	cancel          context.CancelFunc
-	pendingRequests sync.Map // HopByHopID -> pendingRequest
+	radiusPort              int
+	sharedSecret            string
+	destRealm               string
+	originHost, originRealm types.DiamID
+	router                  *routing.Router
+	conn                    *net.UDPConn
+	cancel                  context.CancelFunc
+	pendingRequests         sync.Map // HopByHopID -> pendingRequest
 }
 
 // Name returns the extension name.
@@ -56,10 +57,12 @@ func (e *appRadGW) Init(ctx extension.InitContext, config map[string]interface{}
 		e.sharedSecret = "secret"
 	}
 
+	node := ctx.GetConfig()
+	e.originHost, e.originRealm = types.DiamID(node.Identity), types.DiamID(node.Realm)
 	if realm, ok := config["dest_realm"].(string); ok {
 		e.destRealm = realm
 	} else {
-		e.destRealm = string(peer.GetLocalConfig().Realm)
+		e.destRealm = node.Realm
 	}
 
 	e.router = ctx.GetRouter()
@@ -131,9 +134,8 @@ func (e *appRadGW) handleRadiusRequest(addr *net.UDPAddr, pkt *radius.Packet) {
 	dr := message.NewRequest(cmdCode, appID)
 
 	// Origin-Host and Origin-Realm
-	localCfg := peer.GetLocalConfig()
-	dr.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, localCfg.DiameterIdentity))
-	dr.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, localCfg.Realm))
+	dr.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, e.originHost))
+	dr.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, e.originRealm))
 	dr.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeDestinationRealm, types.AVPFlagMandatory, types.DiamID(e.destRealm)))
 
 	// Map RADIUS Attributes to Diameter AVPs
@@ -277,5 +279,5 @@ func (e *appRadGW) Stop() error {
 }
 
 func init() {
-	extension.Register(&appRadGW{})
+	extension.Register(func() extension.Extension { return &appRadGW{} })
 }

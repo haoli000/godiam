@@ -178,5 +178,5 @@ func (e *dbgMsgDumps) Stop() error {
 }
 
 func init() {
-	extension.Register(&dbgMsgDumps{})
+	extension.Register(func() extension.Extension { return &dbgMsgDumps{} })
 }

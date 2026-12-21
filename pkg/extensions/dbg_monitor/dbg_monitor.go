@@ -129,5 +129,5 @@ func (e *dbgMonitor) handleDict(w http.ResponseWriter, _ *http.Request) {
 }
 
 func init() {
-	extension.Register(&dbgMonitor{})
+	extension.Register(func() extension.Extension { return &dbgMonitor{} })
 }

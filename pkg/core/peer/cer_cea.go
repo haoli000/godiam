@@ -31,13 +31,17 @@ type LocalConfig struct {
 // localConfig is the local node configuration (should be set before creating peers)
 var localConfig LocalConfig
 
-// SetLocalConfig sets the local node configuration.
+// NewOriginStateID generates one origin state identifier for a node startup.
+func NewOriginStateID() uint32 {
+	var buf [4]byte
+	_, _ = rand.Read(buf[:])
+	return binary.BigEndian.Uint32(buf[:])
+}
+
+// SetLocalConfig sets the default for standalone peers without an override.
 func SetLocalConfig(config LocalConfig) {
 	if config.OriginStateID == 0 {
-		// Generate random origin-state-id
-		var buf [4]byte
-		_, _ = rand.Read(buf[:])
-		config.OriginStateID = binary.BigEndian.Uint32(buf[:])
+		config.OriginStateID = NewOriginStateID()
 	}
 	localConfig = config
 }
@@ -47,18 +51,9 @@ func GetLocalConfig() LocalConfig {
 	return localConfig
 }
 
-func (p *Peer) getEffectiveLocalConfig() LocalConfig {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	if p.localConfig != nil {
-		return *p.localConfig
-	}
-	return localConfig
-}
-
 // sendCER sends a Capabilities-Exchange-Request to the peer.
 func (p *Peer) sendCER() error {
-	cfg := p.getEffectiveLocalConfig()
+	cfg := p.LocalConfig()
 	msg := message.NewRequest(types.CmdCodeCapabilitiesExchange, types.AppIDCommon)
 	msg.HopByHopID = p.NextHopByHopID()
 	msg.EndToEndID = types.EndToEndID(generateEndToEndID())

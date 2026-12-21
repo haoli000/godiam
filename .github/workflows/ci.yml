@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,8 +35,48 @@ jobs:
       - name: Build
         run: go build ./...
 
-      - name: Test
-        run: go test -race -count=1 ./...
+      - name: Race tests and package coverage
+        run: |
+          go test -race -count=1 -coverprofile=coverage.out ./... | tee test.log
+          {
+            echo '### Statement coverage'
+            echo '```'
+            grep 'coverage:' test.log
+            go tool cover -func=coverage.out | tail -1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+      - name: Go benchmarks
+        if: matrix.go-version == '1.24'
+        run: go test -run '^$' -bench . -benchmem ./pkg/...
+
+  integration:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - dra
+          - dra_integration
+          - dea_integration
+          - dbg_msg_timings
+          - rt_deny_by_size
+          - rt_ereg
+          - rt_hide_oh
+          - rt_ignore_dh
+          - rt_load_balance
+          - rt_redirect
+          - rt_session_bind
+          - dra_perf
+          - dea_perf
+          - endurance
+          - dea_soak
+    steps:
+      - uses: actions/checkout@v7
+      - run: make -C tests/${{ matrix.suite }} build test
 
   lint:
     runs-on: ubuntu-latest

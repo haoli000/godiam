@@ -385,5 +385,5 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 }
 
 func init() {
-	extension.Register(&adminAPI{})
+	extension.Register(func() extension.Extension { return &adminAPI{} })
 }

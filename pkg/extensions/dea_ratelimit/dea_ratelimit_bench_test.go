@@ -4,10 +4,14 @@
 package dea_ratelimit
 
 import (
+	"fmt"
 	"testing"
 )
 
-const benchConfigYAML = `
+// Go calibrates b.N to the machine. Give the selected command one token per
+// iteration so faster machines still measure the allowed path, not rejection.
+func benchConfigYAML(b *testing.B) string {
+	return fmt.Sprintf(`
 identity: "dea.example.com"
 realm: "example.com"
 zones:
@@ -34,13 +38,14 @@ partners:
       per_command:
         316:
           requests_per_second: 1000000
-          burst: 1000000
-`
+          burst: %d
+`, b.N)
+}
 
 // BenchmarkHandleRoutingAllowed measures the hot path: a request that is under
 // every limit and therefore debits a single bucket and passes.
 func BenchmarkHandleRoutingAllowed(b *testing.B) {
-	ext, _ := newExt(b, benchConfigYAML, nil)
+	ext, _ := newExt(b, benchConfigYAML(b), nil)
 	p := newPeer(b, "roaming", "partner-a")
 	msg := request(316, 16777251)
 
@@ -56,7 +61,7 @@ func BenchmarkHandleRoutingAllowed(b *testing.B) {
 // BenchmarkHandleRoutingAllowedParallel measures bucket contention across
 // goroutines, which is what the sharded limiter exists to avoid.
 func BenchmarkHandleRoutingAllowedParallel(b *testing.B) {
-	ext, _ := newExt(b, benchConfigYAML, nil)
+	ext, _ := newExt(b, benchConfigYAML(b), nil)
 	p := newPeer(b, "roaming", "partner-a")
 
 	b.ReportAllocs()
@@ -65,7 +70,8 @@ func BenchmarkHandleRoutingAllowedParallel(b *testing.B) {
 		msg := request(316, 16777251)
 		for pb.Next() {
 			if _, err := ext.handleRouting(p, msg, nil); err != nil {
-				b.Fatal(err)
+				b.Error(err)
+				return
 			}
 		}
 	})
@@ -74,7 +80,7 @@ func BenchmarkHandleRoutingAllowedParallel(b *testing.B) {
 // BenchmarkSelectRule measures scope selection on its own, without the
 // token-bucket update.
 func BenchmarkSelectRule(b *testing.B) {
-	ext, cfg := newExt(b, benchConfigYAML, nil)
+	ext, cfg := newExt(b, benchConfigYAML(b), nil)
 	partner := partnerOf(b, cfg, "partner-a")
 	keys := ext.keysFor(partner.Name)
 

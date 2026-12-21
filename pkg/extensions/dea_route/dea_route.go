@@ -372,5 +372,5 @@ func (e *deaRoute) Metrics() []extension.Metric {
 }
 
 func init() {
-	extension.Register(&deaRoute{})
+	extension.Register(func() extension.Extension { return &deaRoute{} })
 }

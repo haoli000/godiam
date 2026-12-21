@@ -695,6 +695,56 @@ func TestStatsErrorIncrementsCounters(t *testing.T) {
 	}
 }
 
+func TestRelayAnswerNeverStartsAnotherTransaction(t *testing.T) {
+	for _, scenario := range []string{"duplicate", "wrong peer", "expired", "origin disconnected"} {
+		t.Run(scenario, func(t *testing.T) {
+			r := NewRouter()
+			r.SetRelay(true)
+			r.AddAppRoute(types.AppIDCreditControl, "backend")
+			backend, client := &capturingPeer{}, &capturingPeer{}
+			r.SetPeerLookup(func(id types.DiamID) (interface{}, bool) {
+				if id == "backend" {
+					return backend, true
+				}
+				return client, scenario != "origin disconnected"
+			})
+			req := message.NewRequest(types.CmdCodeCreditControl, types.AppIDCreditControl)
+			if err := r.RouteIn(peer.New(peer.Config{}, nil), req); err != nil {
+				t.Fatal(err)
+			}
+			backend.called = false
+			source := peer.New(peer.Config{DiameterIdentity: "backend"}, nil)
+			wantPending := 0
+			switch scenario {
+			case "duplicate":
+				if err := r.RouteIn(source, message.NewAnswer(req)); err != nil || !client.called {
+					t.Fatalf("original answer not delivered: %v", err)
+				}
+				client.called = false
+			case "wrong peer":
+				source = peer.New(peer.Config{DiameterIdentity: "other"}, nil)
+				wantPending = 1
+			case "expired":
+				r.StartRelaySweep(time.Millisecond, time.Millisecond)
+				defer r.StopRelaySweep()
+				deadline := time.Now().Add(time.Second)
+				for r.RelayTxnCount() != 0 {
+					if time.Now().After(deadline) {
+						t.Fatal("relay transaction did not expire")
+					}
+					time.Sleep(time.Millisecond)
+				}
+			}
+			if err := r.RouteIn(source, message.NewAnswer(req)); err != nil {
+				t.Fatal(err)
+			}
+			if backend.called || client.called || r.RelayTxnCount() != wantPending {
+				t.Fatalf("unexpected delivery or transaction: backend=%t client=%t pending=%d", backend.called, client.called, r.RelayTxnCount())
+			}
+		})
+	}
+}
+
 func TestStatsAnswerRelayIncrementsCounters(t *testing.T) {
 	router := NewRouter()
 	router.SetLocalIdentity("local.example.com", "example.com")
