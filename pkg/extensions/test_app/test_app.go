@@ -93,7 +93,7 @@ func (e *appTest) handleDispatch(p *peer.Peer, msg *message.Message) error {
 		ans.AddAVP(message.NewUTF8StringAVP(types.AVPCodeSessionID, types.AVPFlagMandatory, sessionID))
 	}
 
-	localCfg := peer.GetLocalConfig()
+	localCfg := p.LocalConfig()
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, localCfg.DiameterIdentity))
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, localCfg.Realm))
 	ans.AddAVP(message.NewUnsigned32AVP(types.AVPCodeAuthApplicationID, types.AVPFlagMandatory, uint32(e.appID)))
@@ -121,8 +121,8 @@ func (e *appTest) sendInitial(bgCtx context.Context, ctx extension.InitContext) 
 		return
 	}
 
-	local := peer.GetLocalConfig()
-	sessionID := fmt.Sprintf("testapp-%s-%d", local.DiameterIdentity, time.Now().UnixNano())
+	local := ctx.GetConfig()
+	sessionID := fmt.Sprintf("testapp-%s-%d", local.Identity, time.Now().UnixNano())
 	for i := 0; i < e.count; i++ {
 		select {
 		case <-bgCtx.Done():
@@ -131,8 +131,8 @@ func (e *appTest) sendInitial(bgCtx context.Context, ctx extension.InitContext) 
 		}
 		msg := message.NewRequest(types.CmdCodeCreditControl, e.appID)
 		msg.AddAVP(message.NewUTF8StringAVP(types.AVPCodeSessionID, types.AVPFlagMandatory, sessionID))
-		msg.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, local.DiameterIdentity))
-		msg.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, local.Realm))
+		msg.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, types.DiamID(local.Identity)))
+		msg.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, types.DiamID(local.Realm)))
 		if e.destRealm != "" {
 			msg.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeDestinationRealm, types.AVPFlagMandatory, types.DiamID(e.destRealm)))
 		}

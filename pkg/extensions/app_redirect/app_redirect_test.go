@@ -99,13 +99,14 @@ func TestHandleRoutingPassThroughCases(t *testing.T) {
 }
 
 func TestHandleRoutingLeavesRequestsForLocalHostWithoutAppFilter(t *testing.T) {
-	peer.SetLocalConfig(peer.LocalConfig{DiameterIdentity: "edge.example.com", Realm: "example.com"})
+	p := peer.New(peer.Config{}, nil)
+	p.SetLocalOverride(peer.LocalConfig{DiameterIdentity: "edge.example.com", Realm: "example.com"})
 	ext := &appRedirect{redirectHost: "aaa://redirect.example.com"}
 	msg := message.NewRequest(272, types.AppIDCreditControl)
 	msg.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeDestinationHost, types.AVPFlagMandatory, "edge.example.com"))
 	candidates := []routing.Route{{PeerIdentity: "local", Score: 1}}
 
-	got, err := ext.handleRouting(nil, msg, candidates)
+	got, err := ext.handleRouting(p, msg, candidates)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("local host pass-through = (%v, %v), want original candidates", got, err)
 	}

@@ -4,6 +4,8 @@
 package server
 
 import (
+	"context"
+	"net"
 	"testing"
 
 	"github.com/haoli000/godiam/pkg/core/config"
@@ -13,6 +15,43 @@ import (
 
 type mockExtension struct {
 	initialized bool
+	stopped     bool
+}
+
+func (m *mockExtension) Stop() error {
+	m.stopped = true
+	return nil
+}
+
+func TestStartupRollsBackEarlierZonesAndExtensions(t *testing.T) {
+	var lc net.ListenConfig
+	occupied, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = occupied.Close() }()
+	mock := &mockExtension{}
+	extension.Register(mock)
+	defer extension.Unregister(mock.Name())
+	first := config.ListenConfig{EnableTCP: true, Addresses: []string{"127.0.0.1"}, Port: freePort(t)}
+	second := first
+	second.Port = occupied.Addr().(*net.TCPAddr).Port
+	s := New(&config.Config{
+		Extensions: []config.ExtensionConfig{{Name: mock.Name()}},
+		Zones:      []config.ZoneConfig{{Name: "first", Listen: first}, {Name: "second", Listen: second}},
+	}, testDictionary(t))
+	defer s.Stop()
+	if err := s.Start(); err == nil {
+		t.Fatal("expected second bind to fail")
+	}
+	if !mock.initialized || !mock.stopped {
+		t.Error("extension was not started and stopped")
+	}
+	l, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: first.Port})
+	if err != nil {
+		t.Fatalf("first port not released: %v", err)
+	}
+	_ = l.Close()
 }
 
 func (m *mockExtension) Name() string { return "mock_ext" }

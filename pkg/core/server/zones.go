@@ -18,8 +18,12 @@ import (
 	"github.com/haoli000/godiam/pkg/proto/types"
 )
 
-// startZoneListeners starts every listener belonging to a single edge zone.
-func (s *Server) startZoneListeners(zone *config.ZoneConfig) error {
+type zoneListener struct {
+	net.Listener
+	zone *config.ZoneConfig
+}
+
+func (s *Server) bindZoneListeners(zone *config.ZoneConfig) error {
 	binds := zone.Listen.Addresses
 	// A configuration with no zones keeps the historical behaviour of binding
 	// TCP to every interface; listen.addresses only ever steered SCTP there.
@@ -72,7 +76,7 @@ func (s *Server) startZoneListeners(zone *config.ZoneConfig) error {
 		if err != nil {
 			return fmt.Errorf("SCTP listen: %w", err)
 		}
-		s.addListener(l, zone)
+		s.listeners = append(s.listeners, zoneListener{l, zone})
 		log.Printf("Zone %q listening on %s (sctp)", zone.Name, l.Addr())
 	}
 
@@ -96,18 +100,10 @@ func (s *Server) listenTCP(zone *config.ZoneConfig, binds []string, port int, tl
 		if err != nil {
 			return fmt.Errorf("TCP listen on %s: %w", addr, err)
 		}
-		s.addListener(l, zone)
+		s.listeners = append(s.listeners, zoneListener{l, zone})
 		log.Printf("Zone %q listening on %s (tcp, tls=%v)", zone.Name, l.Addr(), tlsConfig != nil)
 	}
 	return nil
-}
-
-// addListener registers a listener and starts its accept loop.
-func (s *Server) addListener(l net.Listener, zone *config.ZoneConfig) {
-	s.mu.Lock()
-	s.listeners = append(s.listeners, l)
-	s.mu.Unlock()
-	go s.acceptLoop(l, zone)
 }
 
 // buildServerTLSConfig builds the server-side TLS configuration for a zone.

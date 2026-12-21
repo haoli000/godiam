@@ -48,7 +48,7 @@ func (e *appCC) handleCreditControl(p *peer.Peer, msg *message.Message) error {
 	}
 
 	// Add Origin-Host and Origin-Realm from local config
-	localCfg := peer.GetLocalConfig()
+	localCfg := p.LocalConfig()
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginHost, types.AVPFlagMandatory, localCfg.DiameterIdentity))
 	ans.AddAVP(message.NewDiameterIdentityAVP(types.AVPCodeOriginRealm, types.AVPFlagMandatory, localCfg.Realm))
 

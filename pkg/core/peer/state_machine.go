@@ -453,66 +453,67 @@ func (p *Peer) handleStateWaitReturns(ev eventMessage) error {
 	}
 }
 
-// handleStateROpen handles events in the R-Open state.
-// RFC 6733 Section 5.6:
-//
-//	R-Open + Send-Message -> R-Snd-Message    -> R-Open
-//	R-Open + R-Rcv-Message -> Process         -> R-Open
-//	R-Open + R-Rcv-DWR    -> Process-DWR, R-Snd-DWA -> R-Open
-//	R-Open + R-Rcv-DWA    -> Process-DWA      -> R-Open
-//	R-Open + R-Conn-CER   -> R-Reject         -> R-Open
-//	R-Open + Stop         -> R-Snd-DPR        -> Closing
-//	R-Open + R-Rcv-DPR    -> R-Snd-DPA        -> Closing
-//	R-Open + R-Peer-Disc  -> R-Disc           -> Closed
+// RFC 6733 section 5.6: only events from the active connection apply.
+type openEvents struct {
+	rcvMessage, rcvDWR, rcvDWA, rcvDPR, peerDisc Event
+}
+
 func (p *Peer) handleStateROpen(ev eventMessage) error {
+	return p.handleOpen(ev, p.rConn, openEvents{
+		rcvMessage: EventRRcvMessage,
+		rcvDWR:     EventRRcvDWR,
+		rcvDWA:     EventRRcvDWA,
+		rcvDPR:     EventRRcvDPR,
+		peerDisc:   EventRPeerDisc,
+	})
+}
+
+func (p *Peer) handleStateIOpen(ev eventMessage) error {
+	return p.handleOpen(ev, p.iConn, openEvents{
+		rcvMessage: EventIRcvMessage,
+		rcvDWR:     EventIRcvDWR,
+		rcvDWA:     EventIRcvDWA,
+		rcvDPR:     EventIRcvDPR,
+		peerDisc:   EventIPeerDisc,
+	})
+}
+
+func (p *Peer) handleOpen(ev eventMessage, conn net.Conn, events openEvents) error {
 	switch ev.event {
 	case EventSendMessage:
-		// R-Snd-Message (handled by writeLoop)
 		return nil
 
-	case EventRRcvMessage:
-		// Process request/answer
+	case events.rcvMessage:
 		p.resetWatchdog()
-		if p.processInboundMessage(ev.msg) {
-			return nil
-		}
+		p.processInboundMessage(ev.msg)
 		return nil
 
-	case EventRRcvDWR:
-		// Process-DWR, R-Snd-DWA
+	case events.rcvDWR:
 		p.resetWatchdog()
-		return p.sendDWAOnConn(p.rConn, ev.msg)
+		return p.sendDWAOnConn(conn, ev.msg)
 
-	case EventRRcvDWA:
-		// Process-DWA
+	case events.rcvDWA:
 		p.resetWatchdog()
-		if p.state == StateSuspect {
-			p.setState(StateROpen)
-		}
 		return nil
 
 	case EventRConnCER:
-		// R-Reject: already open
 		p.rejectConnection(ev.conn, ev.msg, types.ResultUnableToComply)
 		return nil
 
 	case EventStop:
-		// R-Snd-DPR
 		p.stopWatchdog()
-		_ = p.sendDPROnConn(p.rConn, types.DisconnectRebooting)
+		_ = p.sendDPROnConn(conn, types.DisconnectRebooting)
 		p.setState(StateClosing)
 		p.startTimeout()
 		return nil
 
-	case EventRRcvDPR:
-		// R-Snd-DPA
+	case events.rcvDPR:
 		p.stopWatchdog()
-		_ = p.sendDPAOnConn(p.rConn, ev.msg)
+		_ = p.sendDPAOnConn(conn, ev.msg)
 		p.setState(StateClosing)
 		return nil
 
-	case EventRPeerDisc:
-		// R-Disc
+	case events.peerDisc:
 		p.errorCleanup()
 		p.setState(StateClosed)
 		p.scheduleReconnect()
@@ -525,84 +526,7 @@ func (p *Peer) handleStateROpen(ev eventMessage) error {
 		// closed, never reconnected and never usable for routing again.
 		p.setState(StateSuspect)
 		p.startWatchdog()
-		return p.sendDWROnConn(p.rConn)
-
-	default:
-		return nil
-	}
-}
-
-// handleStateIOpen handles events in the I-Open state.
-// RFC 6733 Section 5.6:
-//
-//	I-Open + Send-Message -> I-Snd-Message    -> I-Open
-//	I-Open + I-Rcv-Message -> Process         -> I-Open
-//	I-Open + I-Rcv-DWR    -> Process-DWR, I-Snd-DWA -> I-Open
-//	I-Open + I-Rcv-DWA    -> Process-DWA      -> I-Open
-//	I-Open + R-Conn-CER   -> R-Reject         -> I-Open
-//	I-Open + Stop         -> I-Snd-DPR        -> Closing
-//	I-Open + I-Rcv-DPR    -> I-Snd-DPA        -> Closing
-//	I-Open + I-Peer-Disc  -> I-Disc           -> Closed
-func (p *Peer) handleStateIOpen(ev eventMessage) error {
-	switch ev.event {
-	case EventSendMessage:
-		// I-Snd-Message (handled by writeLoop)
-		return nil
-
-	case EventIRcvMessage:
-		// Process request/answer
-		p.resetWatchdog()
-		if p.processInboundMessage(ev.msg) {
-			return nil
-		}
-		return nil
-
-	case EventIRcvDWR:
-		// Process-DWR, I-Snd-DWA
-		p.resetWatchdog()
-		return p.sendDWAOnConn(p.iConn, ev.msg)
-
-	case EventIRcvDWA:
-		// Process-DWA
-		p.resetWatchdog()
-		if p.state == StateSuspect {
-			p.setState(StateIOpen)
-		}
-		return nil
-
-	case EventRConnCER:
-		// R-Reject: already open
-		p.rejectConnection(ev.conn, ev.msg, types.ResultUnableToComply)
-		return nil
-
-	case EventStop:
-		// I-Snd-DPR
-		p.stopWatchdog()
-		_ = p.sendDPROnConn(p.iConn, types.DisconnectRebooting)
-		p.setState(StateClosing)
-		p.startTimeout()
-		return nil
-
-	case EventIRcvDPR:
-		// I-Snd-DPA
-		p.stopWatchdog()
-		_ = p.sendDPAOnConn(p.iConn, ev.msg)
-		p.setState(StateClosing)
-		return nil
-
-	case EventIPeerDisc:
-		// I-Disc
-		p.errorCleanup()
-		p.setState(StateClosed)
-		p.scheduleReconnect()
-		return nil
-
-	case EventTimeout:
-		// Watchdog timeout -> Suspect. See handleStateROpen: the rearm is what
-		// makes a lost DWA recoverable.
-		p.setState(StateSuspect)
-		p.startWatchdog()
-		return p.sendDWROnConn(p.iConn)
+		return p.sendDWROnConn(conn)
 
 	default:
 		return nil
@@ -715,7 +639,7 @@ func (p *Peer) handleStateClosing(ev eventMessage) error {
 // If the local Origin-Host lexicographically succeeds the received Origin-Host,
 // a Win-Election event is issued locally.
 func (p *Peer) performElection() {
-	localHost := string(p.getEffectiveLocalConfig().DiameterIdentity)
+	localHost := string(p.LocalConfig().DiameterIdentity)
 	peerHost := string(p.diameterID)
 
 	// RFC 6733: ASCII comparison, case-insensitive
@@ -1142,7 +1066,7 @@ func (p *Peer) sendMessageOnConn(conn net.Conn, msg *message.Message) error {
 
 // sendCEAOnConn sends a CEA on the specified connection.
 func (p *Peer) sendCEAOnConn(conn net.Conn, req *message.Message, resultCode types.ResultCode) error {
-	cfg := p.getEffectiveLocalConfig()
+	cfg := p.LocalConfig()
 	msg := message.NewAnswer(req)
 
 	msg.SetResultCode(resultCode)
@@ -1181,7 +1105,7 @@ func (p *Peer) sendCEAOnConn(conn net.Conn, req *message.Message, resultCode typ
 
 // sendDWROnConn sends a DWR on the specified connection.
 func (p *Peer) sendDWROnConn(conn net.Conn) error {
-	cfg := p.getEffectiveLocalConfig()
+	cfg := p.LocalConfig()
 	msg := message.NewRequest(types.CmdCodeDeviceWatchdog, types.AppIDCommon)
 	msg.HopByHopID = p.NextHopByHopID()
 	msg.EndToEndID = p.nextEndToEndID()
@@ -1198,7 +1122,7 @@ func (p *Peer) sendDWROnConn(conn net.Conn) error {
 
 // sendDWAOnConn sends a DWA on the specified connection.
 func (p *Peer) sendDWAOnConn(conn net.Conn, req *message.Message) error {
-	cfg := p.getEffectiveLocalConfig()
+	cfg := p.LocalConfig()
 	msg := message.NewAnswer(req)
 
 	msg.SetResultCode(types.ResultSuccess)
@@ -1215,7 +1139,7 @@ func (p *Peer) sendDWAOnConn(conn net.Conn, req *message.Message) error {
 
 // sendDPROnConn sends a DPR on the specified connection.
 func (p *Peer) sendDPROnConn(conn net.Conn, cause types.DisconnectCause) error {
-	cfg := p.getEffectiveLocalConfig()
+	cfg := p.LocalConfig()
 	msg := message.NewRequest(types.CmdCodeDisconnectPeer, types.AppIDCommon)
 	msg.HopByHopID = p.NextHopByHopID()
 	msg.EndToEndID = p.nextEndToEndID()
@@ -1232,7 +1156,7 @@ func (p *Peer) sendDPROnConn(conn net.Conn, cause types.DisconnectCause) error {
 
 // sendDPAOnConn sends a DPA on the specified connection.
 func (p *Peer) sendDPAOnConn(conn net.Conn, req *message.Message) error {
-	cfg := p.getEffectiveLocalConfig()
+	cfg := p.LocalConfig()
 	msg := message.NewAnswer(req)
 
 	msg.SetResultCode(types.ResultSuccess)

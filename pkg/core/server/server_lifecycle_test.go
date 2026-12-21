@@ -93,6 +93,46 @@ func startClient(t *testing.T, dict *dictionary.Dictionary, addr, originHost, or
 	return client
 }
 
+func TestServersKeepTheirOwnCERAndCEAIdentity(t *testing.T) {
+	dict := testDictionary(t)
+	start := func(realm string) *Server {
+		s := New(&config.Config{
+			Identity: "node." + realm, Realm: realm,
+			Local: config.LocalConfig{WatchdogInterval: time.Hour, ProductName: "identity-test"},
+			Zones: []config.ZoneConfig{{
+				Name: "core", Role: config.ZoneRoleInternal,
+				Listen:      config.ListenConfig{EnableTCP: true, Addresses: []string{"127.0.0.1"}},
+				PeersPolicy: config.PeersPolicy{AllowUnknown: true},
+			}},
+		}, dict)
+		if err := s.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(s.Stop)
+		return s
+	}
+	a, b := start("a.example"), start("b.example")
+	if err := a.connectToPeer(config.PeerConfig{
+		Identity: b.config.Identity, Realm: b.config.Realm,
+		Addresses: []string{"127.0.0.1"}, Port: listenerPort(t, b, 0),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []*Server{a, b} {
+		waitFor(t, func() bool { return len(s.Peers()) == 1 })
+		p := s.Peers()[0]
+		if got := p.LocalConfig(); string(got.DiameterIdentity) != s.config.Identity || string(got.Realm) != s.config.Realm {
+			t.Fatalf("server %s used %s / %s", s.config.Identity, got.DiameterIdentity, got.Realm)
+		}
+	}
+	if _, ok := b.GetPeer(a.config.Identity); !ok {
+		t.Fatal("responder did not receive initiator identity")
+	}
+	if _, ok := a.GetPeer(b.config.Identity); !ok {
+		t.Fatal("initiator did not receive responder identity")
+	}
+}
+
 func TestZoneAwareListenersTagAcceptedPeersWithTheirZone(t *testing.T) {
 	dict := testDictionary(t)
 	cfg := &config.Config{

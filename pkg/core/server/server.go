@@ -30,8 +30,9 @@ type Server struct {
 	mu sync.RWMutex
 
 	config    *config.Config
+	local     peer.LocalConfig
 	dict      *dictionary.Dictionary
-	listeners []net.Listener
+	listeners []zoneListener
 
 	// Connected peers
 	peers map[string]*peer.Peer
@@ -115,7 +116,8 @@ func (s *Server) Start() error {
 			authAppIDs = append(authAppIDs, types.AppIDRelay)
 		}
 	}
-	peer.SetLocalConfig(peer.LocalConfig{
+	s.local = peer.LocalConfig{
+		OriginStateID:    peer.NewOriginStateID(),
 		DiameterIdentity: types.DiamID(s.config.Identity),
 		Realm:            types.DiamID(s.config.Realm),
 		VendorID:         types.VendorID(s.config.Local.VendorID),
@@ -124,10 +126,11 @@ func (s *Server) Start() error {
 		HostIPAddresses:  hostIPs,
 		AuthAppIDs:       authAppIDs,
 		AcctAppIDs:       s.config.GetAcctAppIDs(),
-	})
+	}
 
 	// Load extensions
 	if err := s.startExtensions(); err != nil {
+		_ = s.extMgr.StopAll()
 		return fmt.Errorf("starting extensions: %w", err)
 	}
 
@@ -136,6 +139,7 @@ func (s *Server) Start() error {
 
 	// Start listening
 	if err := s.startListeners(); err != nil {
+		_ = s.extMgr.StopAll()
 		return fmt.Errorf("starting listeners: %w", err)
 	}
 
@@ -158,19 +162,34 @@ func (s *Server) Start() error {
 func (s *Server) startListeners() error {
 	zones := s.config.EffectiveZones()
 	for i := range zones {
-		if err := s.startZoneListeners(&zones[i]); err != nil {
+		if err := s.bindZoneListeners(&zones[i]); err != nil {
+			for j := len(s.listeners) - 1; j >= 0; j-- {
+				_ = s.listeners[j].Close()
+			}
+			s.listeners = nil
 			return fmt.Errorf("zone %q: %w", zones[i].Name, err)
 		}
 	}
 
-	s.mu.RLock()
-	count := len(s.listeners)
-	s.mu.RUnlock()
-	if count == 0 {
+	if len(s.listeners) == 0 {
 		return fmt.Errorf("no listeners started")
 	}
 
+	// No connection may reach an extension until all zones have bound.
+	for _, l := range s.listeners {
+		go s.acceptLoop(l.Listener, l.zone)
+	}
 	return nil
+}
+
+// ListenerAddresses returns the bound addresses after Start succeeds, including
+// ports assigned by the OS when a listener requested port zero.
+func (s *Server) ListenerAddresses() []string {
+	addresses := make([]string, len(s.listeners))
+	for i, l := range s.listeners {
+		addresses[i] = l.Addr().String()
+	}
+	return addresses
 }
 
 // acceptLoop accepts incoming connections from a listener.
@@ -203,12 +222,12 @@ func (s *Server) handleConnection(conn net.Conn, zone *config.ZoneConfig) {
 	log.Printf("Handling connection from %v on zone %q", conn.RemoteAddr(), zone.Name)
 
 	// Create a new peer for this connection
-	p := peer.New(peer.Config{
+	p := s.newPeer(peer.Config{
 		Addresses:        []string{conn.RemoteAddr().String()},
 		WatchdogInterval: s.config.Local.WatchdogInterval,
 		Persistent:       false,
 		Zone:             zone.Name,
-	}, s.dict)
+	})
 
 	// Set inbound acceptance policy based on the zone and partner model
 	p.SetAcceptPolicy(func(originHost, originRealm types.DiamID) (bool, types.ResultCode) {
@@ -225,24 +244,6 @@ func (s *Server) handleConnection(conn net.Conn, zone *config.ZoneConfig) {
 			reg.BindPeer(string(originHost), res.partner)
 		}
 		return true, res.code
-	})
-
-	// Set up callbacks
-	p.SetOnMessage(func(peerConn *peer.Peer, msg *message.Message) {
-		s.mu.RLock()
-		handler := s.handler
-		router := s.router
-		s.mu.RUnlock()
-
-		if handler != nil {
-			handler(peerConn, msg)
-		}
-
-		if router != nil {
-			if err := router.RouteIn(peerConn, msg); err != nil {
-				s.handleRoutingError(peerConn, err)
-			}
-		}
 	})
 
 	p.SetOnStateChange(func(peerConn *peer.Peer, _, newState peer.State) {
@@ -308,6 +309,23 @@ func (s *Server) handleConnection(conn net.Conn, zone *config.ZoneConfig) {
 	}
 }
 
+func (s *Server) newPeer(cfg peer.Config) *peer.Peer {
+	p := peer.New(cfg, s.dict)
+	p.SetLocalOverride(s.local)
+	p.SetOnMessage(func(conn *peer.Peer, msg *message.Message) {
+		s.mu.RLock()
+		handler := s.handler
+		s.mu.RUnlock()
+		if handler != nil {
+			handler(conn, msg)
+		}
+		if err := s.router.RouteIn(conn, msg); err != nil {
+			s.handleRoutingError(conn, err)
+		}
+	})
+	return p
+}
+
 // connectToPeer initiates a connection to a configured peer.
 func (s *Server) connectToPeer(cfg config.PeerConfig) error {
 	pConfig := peer.Config{
@@ -351,25 +369,7 @@ func (s *Server) connectToPeer(cfg config.PeerConfig) error {
 		}
 	}
 
-	p := peer.New(pConfig, s.dict)
-
-	// Set up callbacks
-	p.SetOnMessage(func(peerConn *peer.Peer, msg *message.Message) {
-		s.mu.RLock()
-		handler := s.handler
-		router := s.router
-		s.mu.RUnlock()
-
-		if handler != nil {
-			handler(peerConn, msg)
-		}
-
-		if router != nil {
-			if err := router.RouteIn(peerConn, msg); err != nil {
-				s.handleRoutingError(peerConn, err)
-			}
-		}
-	})
+	p := s.newPeer(pConfig)
 
 	p.SetOnStateChange(func(peerConn *peer.Peer, _, newState peer.State) {
 		switch {
