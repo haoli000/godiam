@@ -54,7 +54,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [dra, dea_integration]
+        suite:
+          - dra
+          - dra_integration
+          - dea_integration
+          - dbg_msg_timings
+          - rt_deny_by_size
+          - rt_ereg
+          - rt_hide_oh
+          - rt_ignore_dh
+          - rt_load_balance
+          - rt_redirect
+          - rt_session_bind
+          - dra_perf
+          - dea_perf
+          - endurance
+          - dea_soak
     steps:
       - uses: actions/checkout@v7
       - run: make -C tests/${{ matrix.suite }} build test
